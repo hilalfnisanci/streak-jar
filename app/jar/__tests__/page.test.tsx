@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 
 import { setJarReminder, setReminderTime } from "../../../lib/reminders";
 import {
@@ -9,7 +9,7 @@ import {
 import * as streak from "../../../lib/streak";
 import JarDetailPage from "../page";
 
-function seedStorage(jars: Jar[], completed: Jar[] = []) {
+function seedStorage(jars: unknown[], completed: unknown[] = []) {
   localStorage.setItem(
     JARS_STORAGE_KEY,
     JSON.stringify({
@@ -403,6 +403,67 @@ describe("JarDetailPage", () => {
       "href",
       "/",
     );
+  });
+
+  it("shows a recovery link instead of jar controls for an unreadable record", () => {
+    seedStorage([
+      {
+        id: "jar-1",
+        name: "Daily reading",
+        target: 5,
+        color: "mint",
+        marbles: null,
+        createdAt: "2026-06-01T12:00:00.000Z",
+      },
+    ]);
+
+    render(<JarDetailPage />);
+
+    const alert = within(screen.getByRole("alert"));
+    expect(alert.getByRole("heading", { name: "This jar couldn't be read" })).toBeInTheDocument();
+    expect(alert.getByRole("link", { name: "Back to jars" })).toHaveAttribute("href", "/");
+    expect(screen.queryByRole("button", { name: "Add today's marble" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("switch", { name: "Daily reminder" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Last 14 days" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("adds a marble and pours a valid jar without changing damaged records", () => {
+    const jar: Jar = {
+      id: "jar-1",
+      name: "Daily reading",
+      target: 1,
+      color: "mint",
+      marbles: [],
+      createdAt: "2026-06-01T12:00:00.000Z",
+    };
+    const damagedActive = [{ ...jar, id: "damaged", marbles: null }, null];
+    const damagedCompleted = [null, { ...jar, marbles: null }];
+    seedStorage([damagedActive[0], jar, damagedActive[1]], damagedCompleted);
+
+    render(<JarDetailPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Add today's marble" }));
+
+    const withMarble = {
+      ...jar,
+      marbles: [{ date: "2026-06-09", at: "2026-06-09T12:00:00.000Z" }],
+    };
+    expect(getStoredStorage()).toEqual({
+      jars: [damagedActive[0], withMarble, damagedActive[1]],
+      completed: damagedCompleted,
+    });
+
+    advanceToCelebration();
+    fireEvent.click(screen.getByRole("button", { name: "Pour into trophy shelf" }));
+
+    expect(getStoredStorage()).toEqual({
+      jars: damagedActive,
+      completed: [
+        { ...withMarble, completedAt: "2026-06-09T12:00:00.650Z" },
+        ...damagedCompleted,
+      ],
+    });
+    expect(screen.getByText("✓ Complete")).toBeInTheDocument();
   });
 
   it("opens the celebration when the exact target-crossing marble lands", () => {

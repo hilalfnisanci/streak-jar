@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 
-import { Badge, buttonClasses, cardClasses } from "./components/ui";
+import { Badge, buttonClasses, Card, cardClasses } from "./components/ui";
 import { Jar as JarVisual } from "./components/jar";
 import { RecapEntryCard } from "./components/recap-entry-card";
 import { ReminderToast, takeReminderToast } from "./components/reminder-toast";
@@ -14,10 +14,10 @@ import {
 } from "../lib/jar-colors";
 import { getLocalDateKey } from "../lib/local-date";
 import { useReminderPermission, useReminderSettings } from "../lib/reminders";
-import { type Jar, loadCompletedJars, loadJars } from "../lib/storage";
+import { type Jar, loadReadableJarStorage } from "../lib/storage";
 import { computeStreak } from "../lib/streak";
 
-function EmptyState() {
+function EmptyState({ unreadableNotice }: { unreadableNotice: ReactNode }) {
   return (
     <section className="mx-auto flex min-h-[calc(100vh-88px)] w-full max-w-4xl flex-col items-center justify-center px-5 pb-16 text-center">
       <div className="mb-8 grid grid-cols-4 gap-2" aria-hidden="true">
@@ -28,6 +28,7 @@ function EmptyState() {
           />
         ))}
       </div>
+      {unreadableNotice}
       <h1 className="max-w-2xl font-heading text-4xl font-semibold leading-tight text-ink sm:text-5xl">
         Your jars will appear here. First marble&apos;s just a tap away.
       </h1>
@@ -102,16 +103,19 @@ function JarCard({ jar, reminderTime }: { jar: Jar; reminderTime?: string }) {
 }
 
 export default function Home() {
-  const [jars, setJars] = useState<Jar[]>([]);
-  const [completedJars, setCompletedJars] = useState<Jar[]>([]);
+  const [{ jars, completed: completedJars, unreadableCount }, setStorage] =
+    useState<ReturnType<typeof loadReadableJarStorage>>({
+      jars: [],
+      completed: [],
+      unreadableCount: 0,
+    });
   const [toastJarId, setToastJarId] = useState<string | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const { time, enabledJarIds } = useReminderSettings();
   const permission = useReminderPermission();
 
   useEffect(() => {
-    setJars(loadJars());
-    setCompletedJars(loadCompletedJars());
+    setStorage(loadReadableJarStorage());
     const toastId = takeReminderToast();
     if (toastId) setToastJarId(toastId);
   }, []);
@@ -124,6 +128,13 @@ export default function Home() {
   const toastJar = toastJarId && remindersOn.has(toastJarId)
     ? jars.find((jar) => jar.id === toastJarId)
     : undefined;
+  const unreadableNotice = unreadableCount > 0 ? (
+    <Card className="my-4 px-4 py-3 text-sm text-soft-ink" role="status">
+      {unreadableCount === 1
+        ? "1 jar couldn't be read and is hidden."
+        : `${unreadableCount} jars couldn't be read and are hidden.`}
+    </Card>
+  ) : null;
 
   return (
     <>
@@ -132,7 +143,7 @@ export default function Home() {
         onClose={closeToast}
       />
       {jars.length === 0 && completedJars.length === 0 ? (
-        <EmptyState />
+        <EmptyState unreadableNotice={unreadableNotice} />
       ) : (
         <section className="mx-auto min-h-[calc(100vh-88px)] w-full max-w-6xl px-5 pb-16 pt-6">
           <div className="flex items-center justify-between gap-4">
@@ -153,6 +164,7 @@ export default function Home() {
               + New jar
             </Link>
           </div>
+          {unreadableNotice}
           <RecapEntryCard
             storage={{ jars, completed: completedJars }}
             today={getLocalDateKey(new Date())}

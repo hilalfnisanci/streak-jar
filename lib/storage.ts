@@ -63,7 +63,7 @@ export function loadJarStorage(): JarStorage {
   }
 }
 
-function hasReminderJarFields(value: unknown): value is Jar {
+export function isReadableJar(value: unknown): value is Jar {
   if (!value || typeof value !== "object") return false;
 
   const jar = value as Partial<Jar>;
@@ -96,8 +96,8 @@ export function readJarStorageForReminders(): JarStorage | null {
       "completed" in storage &&
       Array.isArray(storage.jars) &&
       Array.isArray(storage.completed) &&
-      storage.jars.every(hasReminderJarFields) &&
-      storage.completed.every(hasReminderJarFields)
+      storage.jars.every(isReadableJar) &&
+      storage.completed.every(isReadableJar)
     ) {
       return { jars: storage.jars, completed: storage.completed };
     }
@@ -107,21 +107,42 @@ export function readJarStorageForReminders(): JarStorage | null {
   return null;
 }
 
-export function loadJars(): Jar[] {
-  return loadJarStorage().jars;
-}
-
-export function loadCompletedJars(): Jar[] {
-  return loadJarStorage().completed;
-}
-
-export function findJarById(id: string): Jar | undefined {
+// Use the filtered lists for rendering only. Writers must retain the raw entries.
+export function loadReadableJarStorage(): JarStorage & { unreadableCount: number } {
   const storage = loadJarStorage();
+  const jars = storage.jars.filter(isReadableJar);
+  const completed = storage.completed.filter(isReadableJar);
 
+  return {
+    jars,
+    completed,
+    unreadableCount:
+      storage.jars.length - jars.length + storage.completed.length - completed.length,
+  };
+}
+
+export function hasJarId(value: unknown, id: string): boolean {
   return (
-    storage.jars.find((jar) => jar.id === id) ??
-    storage.completed.find((jar) => jar.id === id)
+    value !== null &&
+    typeof value === "object" &&
+    "id" in value &&
+    value.id === id
   );
+}
+
+export function findJarRecord(id: string):
+  | { status: "found"; jar: Jar }
+  | { status: "unreadable" }
+  | { status: "missing" } {
+  if (!id) return { status: "missing" };
+
+  const storage = loadJarStorage();
+  const matchesId = (value: unknown) => hasJarId(value, id);
+  const jar = storage.jars.find(matchesId) ?? storage.completed.find(matchesId);
+
+  if (jar === undefined) return { status: "missing" };
+
+  return isReadableJar(jar) ? { status: "found", jar } : { status: "unreadable" };
 }
 
 export function saveJarStorage(storage: JarStorage) {
