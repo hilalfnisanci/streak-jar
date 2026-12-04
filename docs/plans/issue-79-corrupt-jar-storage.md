@@ -24,8 +24,12 @@ and renders a blank page. Expected: the invalid record is skipped, the user sees
 | `app/page.tsx` `JarCard` (l.47–99) and l.159 | Same `jar.marbles.length`, plus `JarVisual` (`app/components/jar.tsx` l.44–49 `marbles.slice`) and `key={jar.id}` on a `null` element. One bad record blanks the whole home list, so "other jars load normally" is not true there either. |
 | `lib/storage.ts` `hasReminderJarFields` (l.66–82) | A per-jar shape check already exists, but only the reminder reader uses it. |
 
-`lib/week.ts` l.136 and `lib/history-csv.ts` l.74 already guard `marbles` with `Array.isArray`, so
-the recap page and CSV export do not crash.
+| `app/jar/page.tsx` `handleAddToday` (l.235) and `completeJar` (l.262–281) | Both writers read raw storage and call `candidateJar.id` on every entry. A bare `null` array element throws `Cannot read properties of null (reading 'id')`, so the user cannot add a marble to, or complete, a perfectly valid jar. |
+
+`lib/week.ts` l.136 and `lib/history-csv.ts` l.74 guard `marbles` with `Array.isArray`, so the
+recap page and CSV export tolerate `marbles: null`. They do **not** tolerate a bare `null` element
+(`jar.marbles` / `jar.createdAt` on `null`), and settings import crashes on one in `indexJars`
+(`lib/backup.ts` l.233). These are recorded as a follow-up below, not fixed here.
 
 ## Approach
 
@@ -45,10 +49,11 @@ fix or a manual edit can still recover them.
      { status: "unreadable" } | { status: "missing" }`. A raw entry that is an object with
      `id === id` but fails `isReadableJar` is `"unreadable"`; no match is `"missing"`. Search order
      stays `jars`, then `completed`. `findJarById` has no other caller (grep), so remove it.
-   - `loadJarStorage`, `saveJarStorage`, `saveJars` stay unchanged. Every writer
-     (`app/jar/page.tsx` l.235–242 and l.262–287, `app/jars/new/page.tsx` l.89, settings import)
-     re-reads raw storage and maps or filters by `id`, so unreadable siblings are written back
-     unchanged.
+   - Add an exported `hasJarId(value: unknown, id: string): boolean` — true only when `value` is
+     a non-null object whose `id === id`. It never throws on `null`, primitives or arrays.
+   - `loadJarStorage`, `saveJarStorage`, `saveJars` stay unchanged: writers keep working on raw
+     storage so unreadable entries are written back untouched. `app/jars/new/page.tsx` l.89 only
+     spreads the raw list and appends, so it is already safe.
 
 2. **`app/jar/page.tsx`**
    - Load with `findJarRecord`. Keep `jar` state as `Jar | null` and add a `isUnreadable` flag
@@ -59,6 +64,13 @@ fix or a manual edit can still recover them.
      `role="alert"`. No 404 eyebrow.
    - Render order: `!hasLoaded` → `null`; unreadable → `UnreadableState`; `!jar || !jarId` →
      `NotFoundState`; otherwise the current page.
+   - **Null-safe writers.** In `handleAddToday` and `completeJar`, replace every
+     `candidateJar.id === jar.id` / `!== jar.id` with `hasJarId(candidateJar, jar.id)` /
+     `!hasJarId(...)` (the `map`, `filter` and `some` calls on both `storage.jars` and
+     `storage.completed`). Entries that do not match — including `null`, primitives and
+     `marbles: null` records — pass through `map` unchanged and are kept by `filter`, in their
+     original positions. Element types widen to `unknown` locally where needed; no cast hides a
+     `null`.
 
 3. **`app/page.tsx`**
    - Load with `loadReadableJarStorage()` instead of `loadJars()` / `loadCompletedJars()`; keep
@@ -77,7 +89,7 @@ fix or a manual edit can still recover them.
 | AC1 | Opening `/jar?id=X` where X has `marbles: null` shows "This jar couldn't be read" and a "Back to jars" link; nothing throws. | `lib/storage.ts`, `app/jar/page.tsx` | New case in `app/jar/__tests__/page.test.tsx`. |
 | AC2 | On that page, no add-marble button, reminder control, history grid or celebration renders. | `app/jar/page.tsx` | Same case (assert absence). |
 | AC3 | Home with one valid jar, one jar with `marbles: null` and one `null` array element renders the valid card and the notice "2 jars couldn't be read and are hidden." | `lib/storage.ts`, `app/page.tsx` | New case in `app/__tests__/page.test.tsx`. Two shapes cover "matching id" and "no id at all". |
-| AC4 | Unreadable records are never removed or changed by the app: adding a marble to a valid jar keeps the corrupt sibling's raw JSON identical. | `app/jar/page.tsx` (unchanged writers) | New case in `app/jar/__tests__/page.test.tsx`: seed valid + corrupt, click "Add today's marble", compare the corrupt element in stored JSON. |
+| AC4 | With unreadable siblings present (one `marbles: null` record and one bare `null` element), a valid jar can still be saved through **both** writers, and the siblings stay in storage unchanged. | `lib/storage.ts` (`hasJarId`), `app/jar/page.tsx` (`handleAddToday`, `completeJar`) | New case in `app/jar/__tests__/page.test.tsx`, reusing the fake-timer trophy flow (l.478): seed a valid jar with `target: 1` plus both corrupt shapes in `jars`, click "Add today's marble", advance timers, click "Pour into trophy shelf". Assert no throw, the valid jar moved to `completed`, and both corrupt elements are still in `jars` with identical JSON. One scenario covers both writers. |
 | AC5 | Unknown id still shows the existing 404 "Jar not found" state; valid jars behave exactly as before. | `app/jar/page.tsx` | Existing "renders a 404 state…" and all current detail/home tests stay green. |
 | AC6 | Reminder behaviour is unchanged. | `lib/storage.ts` | Existing `reminder-scheduler` / `reminder-worker` tests stay green. |
 
@@ -95,13 +107,18 @@ already cover the same rules.
 
 - Repairing, deleting or exporting-and-dropping corrupt records, or a "remove this jar" action.
 - Validating individual marble entries (`getMarbleDateSet` already ignores malformed ones).
-- The recap and settings pages (already tolerant), and `readJarStorageForReminders` skipping all
-  reminders when any record is invalid (existing, deliberate behaviour).
+- Bare `null` elements on the recap page, CSV export and settings import (`indexJars`,
+  `lib/backup.ts` l.233). They tolerate `marbles: null` today but not a `null` element. Follow-up
+  issue to be filed when this plan merges.
+- `readJarStorageForReminders` skipping every reminder when any record is invalid (existing
+  behaviour from #81, unchanged by AC6). Follow-up issue to be filed when this plan merges.
 - Unparseable JSON under the key (already treated as empty storage) and Sentry configuration.
 
 ## Risks
 
 - **Silent data loss** if a future writer saves `loadReadableJarStorage()` output. Mitigation:
-  writers keep using `loadJarStorage()`; AC4 guards the detail page path.
+  writers keep using `loadJarStorage()`; AC4 guards both detail-page writers.
+- A writer that reintroduces `candidate.id` directly would crash again on a `null` element.
+  Mitigation: AC4 seeds a bare `null` element, so the test fails if that happens.
 - A jar that some screen used to tolerate (for example a numeric-string `target`) becomes hidden.
   Accepted: the rules equal the reminder check already shipped in #81.
