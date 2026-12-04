@@ -57,6 +57,35 @@ describe("Home", () => {
     expect(screen.queryByText(/Weekly recap/)).not.toBeInTheDocument();
   });
 
+  it("shows readable jars and counts hidden records across both lists", () => {
+    const jar = {
+      id: "jar-1",
+      name: "Daily reading",
+      target: 5,
+      color: "mint",
+      marbles: [],
+      createdAt: "2026-06-01T12:00:00.000Z",
+    };
+    const raw = JSON.stringify({
+      jars: [jar, { ...jar, id: "damaged", name: "Damaged jar", marbles: null }],
+      completed: [null],
+    });
+    localStorage.setItem(JARS_STORAGE_KEY, raw);
+
+    render(<Home />);
+
+    expect(screen.getByRole("link", { name: "Open Daily reading" })).toHaveAttribute(
+      "href",
+      "/jar?id=jar-1",
+    );
+    expect(screen.queryByRole("link", { name: "Open Damaged jar" })).not.toBeInTheDocument();
+    expect(screen.getByText("2 jars couldn't be read and are hidden.")).toHaveAttribute(
+      "role",
+      "status",
+    );
+    expect(localStorage.getItem(JARS_STORAGE_KEY)).toBe(raw);
+  });
+
   describe("weekly recap card", () => {
     function seedJars(jars: object[], completed: object[] = []) {
       localStorage.setItem(JARS_STORAGE_KEY, JSON.stringify({ jars, completed }));
