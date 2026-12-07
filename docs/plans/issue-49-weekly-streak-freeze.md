@@ -4,8 +4,7 @@ Closes #49
 
 ## Status
 
-Plan only. No application code is changed in this PR. The implementation stage builds it on the
-same branch.
+The implementation follows the reviewed plan on the same branch and PR.
 
 ## Sources reconciled
 
@@ -20,7 +19,7 @@ plan follows the code and the spec's intent:
 | # | Spec says | Code / fixtures actually say | This plan |
 | --- | --- | --- | --- |
 | D1 | "An empty today yields `0`" (`lib/streak.ts:51`); existing test "returns 0 when today is missing even if yesterday exists" | `computeStreak` now has a **today grace day**: with no marble yet today it counts back from yesterday (`lib/streak.ts:60-64`). Existing tests: "keeps yesterday's streak while today has no marble yet" (3) and "returns 0 when neither today nor yesterday has a marble" (0). | Keep the grace day. "Today is never frozen" becomes: **the walk's start day (today, or yesterday under the grace day) is never frozen.** A freeze is possible only after at least one real marble day is counted. When neither today nor yesterday has a marble, the result stays `{ count: 0, frozenDates: [] }`. |
-| D2 | The "mid-history gap" test has two missed days in a row and must stay `3` unmodified | The fixture is `06-05, 06-06, 06-08, 06-09, 06-10`, so only **06-07** is missing. That is a single-day gap, which AC1 requires the freeze to bridge. The prototype returns `5`. | This assertion **must change**. Keeping it at 3 contradicts AC1. Rename the case to "bridges a single mid-history gap with a freeze" and expect `5`. Add a separate real two-consecutive-day case that returns `3` (it covers AC5). |
+| D2 | The "mid-history gap" test has two missed days in a row and must stay `3` unmodified | The fixture is `06-05, 06-06, 06-08, 06-09, 06-10`, so only **06-07** is missing. That is a single-day gap, which AC1 requires the freeze to bridge. The prototype returns `5`. | This assertion **must change**. Keeping it at 3 contradicts AC1. Rename the case to "bridges a single mid-history gap with a freeze" and expect `5`. Add a separate real two-consecutive-day case with two marble days before the gap (AC5). |
 | D3 | "All pre-existing tests remain green with no edits to their assertions" | `lib/history-csv.test.ts:72-73` checks that the CSV's last `streak_day` equals `computeStreak`. The Reading fixture (`11-12, 11-14, 11-15, 11-16`; today `11-16`) has a single-day gap on `11-13`, so the count becomes `4`. | Keep CSV `streak_day` as the raw consecutive-day run (out of scope; see Non-goals). Change that one cross-check to `toBe(4)` and update its comment: the CSV column is raw consecutive days, and the app count may bridge one freeze. **Decided by the user (2026-12-07): keep raw consecutive days.** |
 
 Evidence: a throwaway implementation of the algorithm below was run against the full Vitest
@@ -33,8 +32,8 @@ suite. The only failures were D2 and D3 (112/114 passed). Baseline `main` passes
 ### User decision (resolved)
 
 **CSV `streak_day` semantics (D3): keep raw consecutive days.** The user chose this on
-2026-12-07. Only the cross-check assertion in `lib/history-csv.test.ts` changes. `lib/history-csv.ts`
-and its other fixture rows stay unchanged.
+2026-12-07. Only the cross-check assertion in `lib/history-csv.test.ts` changes. The export logic
+and its other fixture rows stay unchanged; the export's source comment no longer equates it with the app count.
 
 ## Existing code this builds on (verified)
 
@@ -44,6 +43,7 @@ and its other fixture rows stay unchanged.
 | Local day | `lib/local-date.ts` `getLocalDateKey` | "today" key (unchanged). |
 | Jar page | `app/jar/page.tsx` — `HistoryGrid` (l.66-116), `marbleDates` memo + `streakCount` (l.203-212), badge (l.343-344) | The grid gets `frozenDates`. The badge stays on `computeStreak`. |
 | Home card | `app/page.tsx:51` `computeStreak(jar.marbles)` badge at `>= 3` | Becomes freeze-aware automatically (R8). No code change. |
+| Reminder notification | `lib/reminders.ts:185` `computeStreak(jar.marbles)` | The “N-day streak” text uses the freeze-aware count automatically. Reminder scheduling and copy are unchanged. |
 | Jar page test | `app/jar/__tests__/page.test.tsx:316-340` spies `streak.computeStreak` to inject NaN/Infinity/3.5 | **Constraint:** the page must keep calling the exported `computeStreak` for the badge count. If it read `computeStreakDetail().count`, the spy would no longer reach it and those three cases would break. |
 | Other streak-like logic | `lib/history-csv.ts:78-82` (CSV `streak_day`), `lib/week.ts:155-160` (recap `longestStreak`) | Plain consecutive runs. Unchanged (Non-goals). |
 
@@ -102,8 +102,8 @@ Notes:
 ### 2. `app/jar/page.tsx` (R7, R8)
 
 - Import `computeStreakDetail`.
-- In `JarDetailPage`, next to `marbleDates`:
-  `const frozenDates = useMemo(() => new Set(computeStreakDetail(jar?.marbles ?? []).frozenDates), [jar?.marbles]);`
+- In `JarDetailPage`, derive the `frozenDates` set alongside `marbleDates`. Derive it on each
+  render like the badge count so a change of day can clear an inactive freeze even if the marble history is unchanged.
 - Keep `const streakCount = computeStreak(jar?.marbles ?? [])` unchanged (spy constraint above).
 - Pass `frozenDates` into `HistoryGrid` (l.69 call site). In the cell, check
   `const isFrozen = !hasMarble && !isToday && frozenDates.has(date);`. Then use symbol `❄️`,
@@ -134,9 +134,10 @@ stays unedited.
 **`lib/history-csv.test.ts`**: change only l.72-73 per D3 (comment + `toBe(4)`).
 
 **`app/jar/__tests__/page.test.tsx`**: add one case. Seed today `06-10`, with marbles on 06-10,
-06-09, a missed 06-08, 06-07, and another older isolated miss that is not bridged. Assert one
+06-09, 06-07, 06-06 and 06-04. The 06-08 gap is bridged, but the 06-05 gap is too close. Assert one
 `❄️` with role `img` named `2026-06-08: streak freeze used`. Assert the unbridged missed date
-still renders `○` with `: missed`. Assert the badge shows the freeze-aware count. The existing
+still renders `○` with `: missed` and the badge shows 4. Rerender on 06-12 without changing the
+history and check that the inactive freeze and badge clear. The existing
 "renders the last 14 days…" case must stay unedited and green (its 06-07/06-06 gap is two days).
 
 No e2e change: `e2e/jar-smoke.e2e.ts` does not assert streak or missed-day state.
@@ -149,7 +150,7 @@ No e2e change: `e2e/jar-smoke.e2e.ts` does not assert streak or missed-day state
 | AC2 one bridged date, count = real days | same case (`frozenDates` equality) |
 | AC3 two gaps exactly 7 apart both forgiven | "exactly 7 days apart" |
 | AC4 gaps < 7 apart ⇒ only recent forgiven | "6 days apart" |
-| AC5 two consecutive misses stop | "two consecutive misses" + rewritten mid-history case |
+| AC5 two consecutive misses stop | "stops without a freeze at two consecutive missed days" |
 | AC6 empty today ⇒ 0 | Interpreted per D1: "empty today and yesterday" ⇒ 0; existing grace tests unchanged |
 | AC7 existing tests unmodified | All except the two assertions in D2/D3, which contradict AC1 by construction |
 | AC8 grid `❄️` with distinct label, unbridged `○` | new jar page test |

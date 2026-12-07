@@ -69,8 +69,8 @@ describe("buildHistoryRows", () => {
       row("Water", "jar-gap", "active", "2026-11-05", "", 1),
       row("Walking", "jar-done", "completed", "2026-10-01", "", 1),
     ]);
-    // The last row of a streak that includes today matches the app's count.
-    expect(computeStreak(reading.marbles)).toBe(3);
+    // The CSV ends at 3 raw consecutive days; the app bridges the November 13 gap.
+    expect(computeStreak(reading.marbles)).toBe(4);
   });
 });
 
