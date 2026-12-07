@@ -21,7 +21,7 @@ plan follows the code and the spec's intent:
 | --- | --- | --- | --- |
 | D1 | "An empty today yields `0`" (`lib/streak.ts:51`); existing test "returns 0 when today is missing even if yesterday exists" | `computeStreak` now has a **today grace day**: with no marble yet today it counts back from yesterday (`lib/streak.ts:60-64`). Existing tests: "keeps yesterday's streak while today has no marble yet" (3) and "returns 0 when neither today nor yesterday has a marble" (0). | Keep the grace day. "Today is never frozen" becomes: **the walk's start day (today, or yesterday under the grace day) is never frozen.** A freeze is possible only after at least one real marble day is counted. When neither today nor yesterday has a marble, the result stays `{ count: 0, frozenDates: [] }`. |
 | D2 | The "mid-history gap" test has two missed days in a row and must stay `3` unmodified | The fixture is `06-05, 06-06, 06-08, 06-09, 06-10`, so only **06-07** is missing. That is a single-day gap, which AC1 requires the freeze to bridge. The prototype returns `5`. | This assertion **must change**. Keeping it at 3 contradicts AC1. Rename the case to "bridges a single mid-history gap with a freeze" and expect `5`. Add a separate real two-consecutive-day case that returns `3` (it covers AC5). |
-| D3 | "All pre-existing tests remain green with no edits to their assertions" | `lib/history-csv.test.ts:72-73` checks that the CSV's last `streak_day` equals `computeStreak`. The Reading fixture (`11-12, 11-14, 11-15, 11-16`; today `11-16`) has a single-day gap on `11-13`, so the count becomes `4`. | Keep CSV `streak_day` as the raw consecutive-day run (out of scope; see Non-goals). Change that one cross-check to `toBe(4)` and update its comment: the CSV column is raw consecutive days, and the app count may bridge one freeze. **This depends on the open user decision below.** |
+| D3 | "All pre-existing tests remain green with no edits to their assertions" | `lib/history-csv.test.ts:72-73` checks that the CSV's last `streak_day` equals `computeStreak`. The Reading fixture (`11-12, 11-14, 11-15, 11-16`; today `11-16`) has a single-day gap on `11-13`, so the count becomes `4`. | Keep CSV `streak_day` as the raw consecutive-day run (out of scope; see Non-goals). Change that one cross-check to `toBe(4)` and update its comment: the CSV column is raw consecutive days, and the app count may bridge one freeze. **Decided by the user (2026-12-07): keep raw consecutive days.** |
 
 Evidence: a throwaway implementation of the algorithm below was run against the full Vitest
 suite. The only failures were D2 and D3 (112/114 passed). Baseline `main` passes 114/114.
@@ -30,13 +30,11 @@ suite. The only failures were D2 and D3 (112/114 passed). Baseline `main` passes
 > tests fail locally. Run `NODE_OPTIONS=--no-experimental-webstorage pnpm test`. CI uses Node 22
 > (`.github/workflows`) and is unaffected. Do not change test setup for this.
 
-### Open user decision
+### User decision (resolved)
 
-**CSV `streak_day` semantics (D3).** Recommended (and assumed in this plan): keep the CSV as raw
-consecutive days and edit only the cross-check assertion. The alternative, making the CSV
-freeze-aware, would also change the Water fixture rows (`11-05` becomes `4` instead of `1`). It
-would also need a forward rolling-window variant of the rule. That is a larger change than the
-spec asked for.
+**CSV `streak_day` semantics (D3): keep raw consecutive days.** The user chose this on
+2026-12-07. Only the cross-check assertion in `lib/history-csv.test.ts` changes. `lib/history-csv.ts`
+and its other fixture rows stay unchanged.
 
 ## Existing code this builds on (verified)
 
@@ -175,4 +173,4 @@ cell colour.
 - **Visible count jumps:** users with an isolated missed day in their current run will see a
   higher streak on the home and jar badges right after deploy. This is intended by the spec.
 - **CSV vs app mismatch:** after this change, the export's last `streak_day` can be lower than
-  the app badge. This is accepted under D3 unless the user chooses otherwise.
+  the app badge. The user accepted this under D3.
