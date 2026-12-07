@@ -1,15 +1,26 @@
-import { computeStreak, isValidDateKey, type Marble } from "./streak";
+import { computeStreak, computeStreakDetail, isValidDateKey, type Marble } from "./streak";
+
+const malformedMarbles = [
+  "",
+  "legacy-id",
+  "2026-06-99",
+  {},
+  { date: undefined },
+  { date: null },
+  { date: Number.NaN },
+  { date: "not-a-date" },
+];
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2026, 5, 10, 12));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("computeStreak", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-06-10T12:00:00.000Z"));
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
   it("returns 0 for an empty jar", () => {
     expect(computeStreak([])).toBe(0);
   });
@@ -74,7 +85,7 @@ describe("computeStreak", () => {
     expect(computeStreak(["2026-06-06", "2026-06-07", "2026-06-08"])).toBe(0);
   });
 
-  it("counts only from today back to a mid-history gap", () => {
+  it("bridges a single mid-history gap with a freeze", () => {
     expect(
       computeStreak([
         "2026-06-05",
@@ -83,7 +94,7 @@ describe("computeStreak", () => {
         "2026-06-09",
         "2026-06-10",
       ]),
-    ).toBe(3);
+    ).toBe(5);
   });
 
   it("supports stored marble objects and ignores invalid legacy ids", () => {
@@ -98,16 +109,7 @@ describe("computeStreak", () => {
   });
 
   it("returns a finite non-negative integer for malformed stored marbles", () => {
-    const streak = computeStreak([
-      "",
-      "legacy-id",
-      "2026-06-99",
-      {},
-      { date: undefined },
-      { date: null },
-      { date: Number.NaN },
-      { date: "not-a-date" },
-    ] as unknown as Marble[]);
+    const streak = computeStreak(malformedMarbles as unknown as Marble[]);
 
     expect(Number.isFinite(streak)).toBe(true);
     expect(Number.isInteger(streak)).toBe(true);
@@ -125,5 +127,72 @@ describe("computeStreak", () => {
 
   it("returns 0 for marbles only from old dates", () => {
     expect(computeStreak(["2026-05-01", "2026-05-02"])).toBe(0);
+  });
+});
+
+describe("computeStreakDetail", () => {
+  it("bridges a single missed day without counting it", () => {
+    const marbles = [
+      "2026-06-10", "2026-06-09", "2026-06-08", "2026-06-06",
+      "2026-06-05", "2026-06-04", "2026-06-03",
+    ];
+
+    expect(computeStreakDetail(marbles)).toEqual({
+      count: 7,
+      frozenDates: ["2026-06-07"],
+    });
+    expect(computeStreak(marbles)).toBe(7);
+  });
+
+  it("bridges both gaps exactly 7 calendar days apart", () => {
+    expect(computeStreakDetail([
+      "2026-06-10", "2026-06-09", "2026-06-07", "2026-06-06",
+      "2026-06-05", "2026-06-04", "2026-06-03", "2026-06-02",
+      "2026-05-31", "2026-05-30",
+    ])).toEqual({
+      count: 10,
+      frozenDates: ["2026-06-08", "2026-06-01"],
+    });
+  });
+
+  it("bridges only the newer of two gaps 6 calendar days apart", () => {
+    expect(computeStreakDetail([
+      "2026-06-10", "2026-06-09", "2026-06-07", "2026-06-06",
+      "2026-06-05", "2026-06-04", "2026-06-03", "2026-06-01", "2026-05-31",
+    ])).toEqual({
+      count: 7,
+      frozenDates: ["2026-06-08"],
+    });
+  });
+
+  it("stops without a freeze at two consecutive missed days", () => {
+    expect(computeStreakDetail([
+      "2026-06-10", "2026-06-09", "2026-06-06", "2026-06-05",
+    ])).toEqual({ count: 2, frozenDates: [] });
+  });
+
+  it("bridges a past gap without freezing today during the grace day", () => {
+    expect(computeStreakDetail(["2026-06-09", "2026-06-08", "2026-06-06"])).toEqual({
+      count: 3,
+      frozenDates: ["2026-06-07"],
+    });
+  });
+
+  it("does not freeze a missed day before the oldest marble", () => {
+    expect(computeStreakDetail(["2026-06-10", "2026-06-09"])).toEqual({
+      count: 2,
+      frozenDates: [],
+    });
+  });
+
+  it("does not start a streak when neither today nor yesterday has a marble", () => {
+    expect(computeStreakDetail(["2026-06-08", "2026-06-07", "2026-06-06"])).toEqual({
+      count: 0,
+      frozenDates: [],
+    });
+  });
+
+  it("ignores malformed marbles without reporting any frozen dates", () => {
+    expect(computeStreakDetail(malformedMarbles)).toEqual({ count: 0, frozenDates: [] });
   });
 });

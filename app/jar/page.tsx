@@ -16,7 +16,7 @@ import {
   loadJarStorage,
   saveJarStorage,
 } from "../../lib/storage";
-import { computeStreak, getMarbleDateSet } from "../../lib/streak";
+import { computeStreak, computeStreakDetail, getMarbleDateSet } from "../../lib/streak";
 import { DailyReminder } from "./daily-reminder";
 
 const CELEBRATION_DELAY_MS = 650;
@@ -64,10 +64,12 @@ function NotFoundState() {
 
 function HistoryGrid({
   marbleDates,
+  frozenDates,
   today,
   color,
 }: {
   marbleDates: Set<string>;
+  frozenDates: Set<string>;
   today: string;
   color: string;
 }) {
@@ -83,12 +85,15 @@ function HistoryGrid({
         {days.map((date) => {
           const hasMarble = marbleDates.has(date);
           const isToday = date === today;
-          const symbol = hasMarble ? "•" : isToday ? "?" : "○";
+          const isFrozen = !hasMarble && !isToday && frozenDates.has(date);
+          const symbol = hasMarble ? "•" : isToday ? "?" : isFrozen ? "❄️" : "○";
           const label = hasMarble
             ? `${date}: marble added`
             : isToday
               ? `${date}: not added yet`
-              : `${date}: missed`;
+              : isFrozen
+                ? `${date}: streak freeze used`
+                : `${date}: missed`;
 
           return (
             <span
@@ -100,7 +105,7 @@ function HistoryGrid({
               }`}
               key={date}
               role="img"
-              title={date}
+              title={isFrozen ? label : date}
             >
               {symbol}
             </span>
@@ -204,6 +209,7 @@ export default function JarDetailPage() {
     () => getMarbleDateSet(jar?.marbles ?? []),
     [jar?.marbles],
   );
+  const frozenDates = new Set(computeStreakDetail(jar?.marbles ?? []).frozenDates);
   const isDoneToday = marbleDates.has(today);
   const streakCount = computeStreak(jar?.marbles ?? []);
   const shouldShowStreakBadge =
@@ -395,7 +401,12 @@ export default function JarDetailPage() {
         </div>
       </div>
 
-      <HistoryGrid marbleDates={marbleDates} today={today} color={jar.color} />
+      <HistoryGrid
+        marbleDates={marbleDates}
+        frozenDates={frozenDates}
+        today={today}
+        color={jar.color}
+      />
       <CelebrationModal
         jarName={jar.name}
         onClose={() => setIsCelebrating(false)}

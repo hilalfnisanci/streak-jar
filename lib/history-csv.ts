@@ -78,7 +78,7 @@ function jarRows(jar: Jar, status: HistoryRow["status"]): HistoryRow[] {
   let streakDay = 0;
 
   for (const date of dates) {
-    // Same consecutive-day rule as computeStreak, counted forward.
+    // The export counts raw consecutive days, without app streak freezes.
     streakDay = previous === shiftDateKey(date, -1) ? streakDay + 1 : 1;
     previous = date;
 

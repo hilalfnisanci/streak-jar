@@ -380,6 +380,37 @@ describe("JarDetailPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("marks only freezes in the active streak and counts only marble days in the badge", () => {
+    vi.setSystemTime(new Date(2026, 5, 10, 12));
+    seedStorage([
+      {
+        id: "jar-1",
+        name: "Daily reading",
+        target: 14,
+        color: "mint",
+        marbles: ["2026-06-04", "2026-06-06", "2026-06-07", "2026-06-09", "2026-06-10"],
+        createdAt: "2026-06-01T12:00:00.000Z",
+      },
+    ]);
+
+    const { rerender } = render(<JarDetailPage />);
+
+    const freezeLabel = "2026-06-08: streak freeze used";
+    const frozenDay = screen.getByRole("img", { name: freezeLabel });
+    expect(frozenDay).toHaveTextContent("❄️");
+    expect(frozenDay).toHaveAttribute("title", freezeLabel);
+    expect(screen.getAllByRole("img", { name: /streak freeze used/ })).toHaveLength(1);
+    expect(screen.getByRole("img", { name: "2026-06-05: missed" })).toHaveTextContent("○");
+    expect(screen.getByText("4 days in a row 🔥")).toBeInTheDocument();
+
+    // The same marble history no longer forms an active streak two days later.
+    vi.setSystemTime(new Date(2026, 5, 12, 12));
+    rerender(<JarDetailPage />);
+
+    expect(screen.getByRole("img", { name: "2026-06-08: missed" })).toHaveTextContent("○");
+    expect(screen.queryByText(/days in a row/)).not.toBeInTheDocument();
+  });
+
   it("renders a 404 state when the jar id is not stored", () => {
     setJarQuery("missing-jar");
     seedStorage([

@@ -2,6 +2,9 @@ import { getLocalDateKey } from "./local-date";
 import { type MarbleEntry } from "./storage";
 
 export type Marble = MarbleEntry;
+export type StreakDetail = { count: number; frozenDates: string[] };
+
+export const FREEZE_WINDOW_DAYS = 7;
 
 const dateKeyPattern = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -57,18 +60,50 @@ export function getMarbleDateSet(marbles: readonly unknown[]): Set<string> {
   );
 }
 
+function daysBetween(later: string, earlier: string): number {
+  const utcMidnight = (dateKey: string) => {
+    const [year, month, day] = dateKey.split("-").map(Number);
+    return Date.UTC(year, month - 1, day);
+  };
+
+  return (utcMidnight(later) - utcMidnight(earlier)) / 86_400_000;
+}
+
 // A streak stays alive until the day ends: with no marble yet today, it is
 // counted back from yesterday.
-export function computeStreak(marbles: Marble[]): number {
+export function computeStreakDetail(marbles: readonly unknown[]): StreakDetail {
   const marbleDates = getMarbleDateSet(marbles);
   const today = getLocalDateKey(new Date());
-  let streak = 0;
   let cursorDate = marbleDates.has(today) ? today : shiftDateKey(today, -1);
+  let count = 0;
+  const frozenDates: string[] = [];
+  let lastFrozen: string | null = null;
 
-  while (marbleDates.has(cursorDate)) {
-    streak += 1;
-    cursorDate = shiftDateKey(cursorDate, -1);
+  for (;;) {
+    if (marbleDates.has(cursorDate)) {
+      count += 1;
+      cursorDate = shiftDateKey(cursorDate, -1);
+      continue;
+    }
+
+    // A freeze only bridges an isolated gap, at least a week from the last freeze.
+    const previousDate = shiftDateKey(cursorDate, -1);
+    if (
+      count === 0 ||
+      !marbleDates.has(previousDate) ||
+      (lastFrozen !== null && daysBetween(lastFrozen, cursorDate) < FREEZE_WINDOW_DAYS)
+    ) {
+      break;
+    }
+
+    frozenDates.push(cursorDate);
+    lastFrozen = cursorDate;
+    cursorDate = previousDate;
   }
 
-  return normalizeStreakCount(streak);
+  return { count: normalizeStreakCount(count), frozenDates };
+}
+
+export function computeStreak(marbles: Marble[]): number {
+  return computeStreakDetail(marbles).count;
 }
