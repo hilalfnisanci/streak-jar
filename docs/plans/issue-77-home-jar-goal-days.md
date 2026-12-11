@@ -1,0 +1,28 @@
+# #77 — Ana sayfa kartlarında hedefe kalan gün
+
+Kaynak: [#77](https://github.com/hilalfnisanci/streak-jar/issues/77). İncelenen ana dal: `36400e6566f313bc6de03f066990be2734f8b7f2`. Bu belge uygulama planıdır; ürün kodu içermez.
+
+## Yaklaşım ve kapsam
+
+Kullanıcı, alışkanlık hedefi için gereken kalan çabayı ana sayfada mevcut orandan çıkarma yapmadan görür. `app/page.tsx` içindeki ortak `JarCard` hem ana listeye hem Trophy Shelf'e hizmet eder; tek değişiklik iki yüzeyi kapsar. İlerleme oranıyla aynı `jar.marbles.length` değerini kullan. `Boolean(jar.completedAt) || count >= jar.target` ise `Hedefe ulaşıldı`, aksi halde `Hedefe ${jar.target - count} gün` göster. Sayısal doluluk ayrı bir görüntüleme koşuludur; mevcut `✓ Complete` rozeti yalnızca `completedAt` ile görünmeye devam eder.
+
+- Hedef metnini oranın yanında, aynı bilgi grubunda, normal akışta ve sarılabilir düz metin olarak ekle. Metne `lang="tr"` ve kart başına `useId()` ile bir ID ver. Bağlantının `aria-describedby` değerine hedef ID'sini, varsa mevcut hatırlatıcı ID'siyle birlikte ekle. `Open <ad>`, kodlanmış `/jar?id=…` hedefi, odak halkası, oran, görsel ve rozetler korunur. Yeni etkileşimli öğe veya canlı duyuru eklenmez.
+- `Home` mevcut yükleme ve liste ayrımını korur. `app/jar/page.tsx` günlük bilyeyi ve kutlama tercihini kaydetmeye devam eder; ana sayfaya mevcut **Back** bağlantısıyla dönüşte yüklenen veri yeni sayıyı verir. Kartı göstermek kutlama başlatmaz, `completedAt` yazmaz veya kartı başka listeye taşımaz. Haftalık özet ve hatırlatıcı uygunluğu değişmez.
+- Tek veri kaynağı `lib/storage.ts` üzerinden okunan `streak-jar.jars` kaydıdır. Seri, tarih tekilleştirme veya takvim hesabı yoktur; tarih metni ve nesne bilyeler birer öğedir. Yeni sayaç saklamak veriyi çoğaltır ve ilerlemeyle ayrışma riski yaratır; şema, migrasyon, localStorage yazımı, API, ağ isteği veya yeni ekran eklenmez. Boş/ayrıştırılamayan kayıtta mevcut boş durum sürer. Varsayım: geçerli kavanozlarda hedef pozitif tamsayı ve bilyeler dizidir; tekil bozuk alanları onarmak ve açık sekmeler arasında canlı eşitleme kapsam dışıdır.
+
+## Kabul kriteri → dosya ve doğrulama
+
+| #77 kriteri | Uygulama ve doğrulama |
+| --- | --- |
+| **1, 6, 7** — 25/30, kısa seri, zaman ve eski/yeni veri | `app/page.tsx`: oran ve hedef metni aynı toplamdan. `app/__tests__/page.test.tsx`: mevcut kart senaryosunu, gün aralıklı 25 geçerli tarih ve kısa/sıfır seriyle genişlet. Aynı kart içinde `25 / 30` ve `Hedefe 5 gün` doğrula. Önce düz dizide metin bilyelerle, bir gün ileri alınmış sabit saatte yeniden bağlayarak aynı kayıtla, sonra güncel biçimde eşdeğer nesne/karışık kayıtlarla kontrol et. Her bağlamada ham kavanoz kaydını beklenen girdiyle karşılaştır; mevcut görsel ve seri kapsamasını koru. |
+| **2–4** — 0/5, 4/5, 5/5 ve 6/5 | Aynı bileşen testinde farklı adları olan dört kartı tek yüklemede doğrula. İlk ikisinde sırasıyla 5 ve 1 gün; son ikisinde `completedAt` olmadan yalnızca ulaşıldı durumu. Dolu kartlar ana listede kalır; yeni tamamlanma rozeti/kutlama yok, ham kayıt aynı. Her beklenti ilgili bağlantıyla sınırlandırılır. |
+| **5** — kaydedilmiş tamamlama | `app/__tests__/page.test.tsx` içindeki mevcut ana liste/Trophy Shelf testinde aktif tamamlanmış kavanozu hedefin altında bırak; iki kartın her birinde `Hedefe ulaşıldı` ve `✓ Complete` doğrula. |
+| **8, 10** — gerçek gidiş/dönüş ve klavye | `e2e/jar-smoke.e2e.ts`: mevcut sabit saat ve `storageState` yaklaşımını kullanan tek Chromium senaryosunda bugün hariç üç bilyeli 5 hedefli kavanozla başla. Kartta 2 günü ve erişilebilir açıklamayı doğrula. Sekme tuşuyla karta ulaş ve Enter ile aç; mevcut detay rotası ve kavanoz kimliği çalışmalı. Bugünün bilyesini ekle, **Back** ile dön, aynı kartta 1 günü doğrula; bu eşik altı akışta kutlama açılmamalı. Mevcut oluşturma ve Trophy Shelf senaryolarını koru. Bileşen testinde kartın bağlantı adı/hedefi ve hedef metninin `lang="tr"` değeri korunur; `app/jars/new/__tests__/page.test.tsx` içindeki mevcut hatırlatıcı testi, açıklamanın hem hedefi hem `Reminder at 20:00` metnini içerdiğini doğrulayacak şekilde güncellenir. |
+| **9** — eksik/bozuk JSON | `app/__tests__/page.test.tsx`: mevcut boş durum testine hedef metni bulunmadığını ekle; ayrıştırılamayan JSON için bir olumsuz vaka ekle. Boş durum bağlantısı korunur, sahte sayaç veya yeni hata yok, ham bozuk değer değişmez. |
+| **11** — dar ve geniş düzen | Chromium'da 320 px ve masaüstü (ör. 1280 px) genişliklerde uzun adlı birden fazla kart, seri rozeti ve tamamlanan kartla incele. Her kartın kendi hedef metni tam okunur, rozetlerle çakışmaz, yatay taşma yoktur. Klavye odağının görünürlüğünü de kontrol et; jsdom yerleşim kanıtı değildir. |
+
+## Uygulama sonrası doğrulama ve teslim
+
+1. Önce `pnpm test app/__tests__/page.test.tsx app/jars/new/__tests__/page.test.tsx` çalıştır. Yeni vakalar mevcut testlerin yakalamadığı üç hatayı hedefler: doluluk sınırında yanlış durum/yazım, bozuk kayıtta sahte durum ve gerçek rota dönüşünde bayat sayaç veya bozuk klavye bağlantısı. Planlanan fark: Vitest +2, Playwright +1, kaldırılan vaka yok. Aynı kuralları ayrı yardımcı fonksiyon testleriyle çoğaltma.
+2. `pnpm tsc --noEmit`, `pnpm test` ve `pnpm build` gereklidir. Derlemeden sonra Chromium hazırsa `pnpm exec playwright test e2e/jar-smoke.e2e.ts` çalıştır; statik dışa aktarımın `/streak-jar/` taban yolunu koru. Mevcut `Typecheck & tests` ve `Chromium smoke` CI işlerini değiştirme. Dar/geniş ekran bulgularını, çalıştırılan komutları ve varsa eksik kontrolleri uygulama PR'ında açıkça bildir; doğrulama henüz yapılmadı.
+3. İlk PR sürümü yalnızca bu planı içerir. Bağımsız plan incelemesi sonrasında uygulama aynı dal ve PR'da devam eder. #77 kapanış bağlantısı uygulama tesliminde eklenir. Geri alma veri dönüşümü gerektirmez.
