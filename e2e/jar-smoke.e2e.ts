@@ -4,6 +4,18 @@ import { JARS_STORAGE_KEY, type JarStorage } from "../lib/storage";
 // 01:00 on November 24 in Istanbul, but still November 23 in UTC.
 const today = new Date("2026-11-23T22:00:00.000Z");
 
+function jarStorageState(baseURL: string | undefined, storage: JarStorage) {
+  return {
+    cookies: [],
+    origins: [
+      {
+        origin: new URL("/", baseURL).origin,
+        localStorage: [{ name: JARS_STORAGE_KEY, value: JSON.stringify(storage) }],
+      },
+    ],
+  };
+}
+
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(today);
 });
@@ -39,6 +51,51 @@ test("creates a jar, adds one marble for today, and keeps it on reload", async (
   await expect(done).toBeDisabled();
 });
 
+test.describe("a jar two marbles away from its target", () => {
+  const name = "Evening walks";
+  const storage: JarStorage = {
+    jars: [
+      {
+        id: "evening-walks",
+        name,
+        target: 5,
+        color: "mint",
+        createdAt: "2026-11-20T08:00:00.000Z",
+        marbles: ["2026-11-21", "2026-11-22", "2026-11-23"],
+      },
+    ],
+    completed: [],
+  };
+
+  test.use({
+    storageState: async ({ baseURL }, use) => {
+      await use(jarStorageState(baseURL, storage));
+    },
+  });
+
+  test("opens the card by keyboard and updates the remaining days on return", async ({ page }) => {
+    await page.goto("./");
+
+    const card = page.getByRole("link", { name: `Open ${name}`, exact: true });
+    await expect(card.getByText("Hedefe 2 gün", { exact: true })).toBeVisible();
+    await expect(card).toHaveAccessibleDescription("Hedefe 2 gün");
+    for (let tabs = 0; tabs < 5; tabs++) {
+      await page.keyboard.press("Tab");
+      if (await card.evaluate((link) => link === document.activeElement)) break;
+    }
+    await expect(card).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/streak-jar\/jar\/\?id=evening-walks$/);
+    await expect(page.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();
+    await expect(page.getByText("3 / 5 marbles", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Add today's marble" }).click();
+    await expect(page.getByText("4 / 5 marbles", { exact: true })).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.getByRole("link", { name: "Back", exact: true }).click();
+    await expect(card.getByText("Hedefe 1 gün", { exact: true })).toBeVisible();
+  });
+});
+
 test.describe("a jar one marble away from its target", () => {
   const name = "Evening walks";
   const storage = {
@@ -61,15 +118,7 @@ test.describe("a jar one marble away from its target", () => {
 
   test.use({
     storageState: async ({ baseURL }, use) => {
-      await use({
-        cookies: [],
-        origins: [
-          {
-            origin: new URL("/", baseURL).origin,
-            localStorage: [{ name: JARS_STORAGE_KEY, value: JSON.stringify(storage) }],
-          },
-        ],
-      });
+      await use(jarStorageState(baseURL, storage));
     },
   });
 

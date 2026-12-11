@@ -92,7 +92,7 @@ describe("NewJarPage", () => {
     render(<Home />);
     expect(screen.getByRole("status")).toHaveTextContent("Reminder on for Daily reading · 20:00");
     expect(screen.getByRole("link", { name: "Open Daily reading" }))
-      .toHaveAccessibleDescription("Reminder at 20:00");
+      .toHaveAccessibleDescription("Hedefe 45 gün Reminder at 20:00");
   });
 
   it("honors Not now and does not offer consent when the first jar is on the trophy shelf", () => {

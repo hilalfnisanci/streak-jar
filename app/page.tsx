@@ -46,13 +46,18 @@ function EmptyState() {
 }
 
 function JarCard({ jar, reminderTime }: { jar: Jar; reminderTime?: string }) {
+  const goalHintId = useId();
   const reminderHintId = useId();
   const colorStyles = getJarColor(jar.color);
   const streakCount = computeStreak(jar.marbles);
+  const count = jar.marbles.length;
+  const goalStatus = jar.completedAt || count >= jar.target
+    ? "Hedefe ulaşıldı"
+    : `Hedefe ${jar.target - count} gün`;
 
   return (
     <Link
-      aria-describedby={reminderTime ? reminderHintId : undefined}
+      aria-describedby={reminderTime ? `${goalHintId} ${reminderHintId}` : goalHintId}
       aria-label={`Open ${jar.name}`}
       className={cardClasses(
         cn(
@@ -78,9 +83,10 @@ function JarCard({ jar, reminderTime }: { jar: Jar; reminderTime?: string }) {
       <h2 className="mt-5 w-full truncate font-heading text-2xl font-semibold text-ink">
         {jar.name}
       </h2>
-      <p className="mt-2 text-sm font-semibold text-soft-ink">
-        {jar.marbles.length} / {jar.target}
-      </p>
+      <div className="mt-2 flex w-full flex-wrap justify-center gap-x-3 gap-y-1 text-sm font-semibold text-soft-ink">
+        <p>{count} / {jar.target}</p>
+        <p id={goalHintId} lang="tr">{goalStatus}</p>
+      </div>
       {reminderTime ? (
         <p className="mt-2 text-xs font-medium text-soft-ink" id={reminderHintId}>
           <span aria-hidden="true">🔔 {reminderTime}</span>

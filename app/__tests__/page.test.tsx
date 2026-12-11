@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 
 import { getLocalDateKey } from "../../lib/local-date";
-import { JARS_STORAGE_KEY } from "../../lib/storage";
+import { JARS_STORAGE_KEY, type Jar } from "../../lib/storage";
 import Home from "../page";
 
 function getDateKey(offsetDays: number) {
@@ -55,6 +55,20 @@ describe("Home", () => {
       screen.getByRole("link", { name: "Create your first jar" }),
     ).toHaveAttribute("href", "/jars/new");
     expect(screen.queryByText(/Weekly recap/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Hedefe /)).not.toBeInTheDocument();
+  });
+
+  it("keeps the empty state and leaves an unreadable record unchanged", () => {
+    const raw = "{invalid JSON";
+    localStorage.setItem(JARS_STORAGE_KEY, raw);
+
+    render(<Home />);
+
+    expect(
+      screen.getByRole("link", { name: "Create your first jar" }),
+    ).toHaveAttribute("href", "/jars/new");
+    expect(screen.queryByText(/^Hedefe /)).not.toBeInTheDocument();
+    expect(localStorage.getItem(JARS_STORAGE_KEY)).toBe(raw);
   });
 
   describe("weekly recap card", () => {
@@ -174,59 +188,104 @@ describe("Home", () => {
     });
   });
 
-  it("renders stored jars as cards", async () => {
-    localStorage.setItem(
-      JARS_STORAGE_KEY,
-      JSON.stringify([
-        {
-          id: "jar-1",
-          name: "Daily reading",
-          target: 30,
-          color: "mint",
-          marbles: [
-            getDateKey(-2),
-            getDateKey(-1),
-            getDateKey(0),
-            ...Array.from({ length: 9 }, (_, index) => `m-${index}`),
-          ],
-          createdAt: "2026-06-09T12:00:00.000Z",
-        },
-        {
-          id: "jar-2",
-          name: "Morning walk",
-          target: 20,
-          color: "coral",
-          marbles: Array.from({ length: 5 }, (_, index) => `w-${index}`),
-          createdAt: "2026-06-09T12:00:00.000Z",
-        },
-        {
-          id: "jar-3",
-          name: "Water plants",
-          target: 10,
-          color: "sage",
-          marbles: Array.from({ length: 10 }, (_, index) => `p-${index}`),
-          createdAt: "2026-06-09T12:00:00.000Z",
-        },
-      ]),
-    );
+  it("uses the total marble count across storage formats, regardless of gaps or time", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 5, 10, 12));
+    const reading = {
+      id: "jar-1",
+      name: "Daily reading",
+      target: 30,
+      color: "mint",
+      // 25 marbles on 24 different days, but only a three-day streak.
+      marbles: [
+        getDateKey(0),
+        getDateKey(-1),
+        getDateKey(-2),
+        getDateKey(-2),
+        ...Array.from({ length: 21 }, (_, index) => getDateKey(-4 - 2 * index)),
+      ],
+      createdAt: "2026-04-01T12:00:00.000Z",
+    };
+    const otherJars: Jar[] = [
+      { ...reading, id: "jar-2", name: "Morning walk", target: 20, color: "coral", marbles: [] },
+      { ...reading, id: "jar-3", name: "Water plants", target: 10, color: "sage", marbles: [] },
+    ];
+    const legacy = JSON.stringify([reading, ...otherJars]);
+    localStorage.setItem(JARS_STORAGE_KEY, legacy);
 
-    render(<Home />);
+    function expectReadingProgress(raw: string) {
+      const card = screen.getByRole("link", { name: "Open Daily reading" });
+      expect(within(card).getByText("25 / 30")).toBeVisible();
+      expect(within(card).getByText("Hedefe 5 gün")).toBeVisible();
+      expect(localStorage.getItem(JARS_STORAGE_KEY)).toBe(raw);
+      return card;
+    }
 
-    expect(
-      await screen.findByRole("heading", { name: "Your jars" }),
-    ).toBeInTheDocument();
+    const { unmount } = render(<Home />);
+    const card = expectReadingProgress(legacy);
+    expect(screen.getByRole("heading", { name: "Your jars" })).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: /^Open / })).toHaveLength(3);
-    expect(screen.getByRole("link", { name: "Open Daily reading" }))
-      .toHaveAttribute("href", "/jar?id=jar-1");
-    expect(screen.getByText("12 / 30")).toBeInTheDocument();
+    expect(card).toHaveAttribute("href", "/jar?id=jar-1");
+    expect(within(card).getByText("Hedefe 5 gün")).toHaveAttribute("lang", "tr");
     expect(
-      screen.getByRole("img", { name: "Daily reading jar is 40% full" }),
+      within(card).getByRole("img", { name: "Daily reading jar is 83% full" }),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("3 day streak")).toHaveTextContent("🔥3");
+    expect(within(card).getByLabelText("3 day streak")).toHaveTextContent("🔥3");
     expect(screen.getByRole("link", { name: "+ New jar" })).toHaveAttribute(
       "href",
       "/jars/new",
     );
+    unmount();
+
+    vi.setSystemTime(new Date(2026, 5, 11, 12));
+    const nextDay = render(<Home />);
+    expectReadingProgress(legacy);
+    nextDay.unmount();
+
+    const mixedReading = {
+      ...reading,
+      marbles: reading.marbles.map((date, index) =>
+        index % 2 === 0 ? { date, at: `${date}T12:00:00.000Z` } : date,
+      ),
+    };
+    const current = JSON.stringify({ jars: [mixedReading, ...otherJars], completed: [] });
+    localStorage.setItem(JARS_STORAGE_KEY, current);
+    render(<Home />);
+    expectReadingProgress(current);
+  });
+
+  it("describes each card's own goal without saving or celebrating a full jar", () => {
+    const days = ["01", "02", "03", "04", "05", "06"].map((day) => `2026-06-${day}`);
+    const cases = [
+      { name: "Empty", count: 0, status: "Hedefe 5 gün" },
+      { name: "Nearly full", count: 4, status: "Hedefe 1 gün" },
+      { name: "Full", count: 5, status: "Hedefe ulaşıldı" },
+      { name: "Over target", count: 6, status: "Hedefe ulaşıldı" },
+    ];
+    const jars = cases.map(({ name, count }, index): Jar => ({
+      id: `jar-${index}`,
+      name,
+      target: 5,
+      color: "mint",
+      marbles: days.slice(0, count),
+      createdAt: "2026-06-01T00:00:00.000Z",
+    }));
+    const raw = JSON.stringify({ jars, completed: [] });
+    localStorage.setItem(JARS_STORAGE_KEY, raw);
+
+    render(<Home />);
+
+    for (const { name, status } of cases) {
+      const card = screen.getByRole("link", { name: `Open ${name}` });
+      const goal = within(card).getByText(/^Hedefe /);
+      expect(goal).toBeVisible();
+      expect(goal).toHaveTextContent(status);
+      expect(card).toHaveAccessibleDescription(status);
+    }
+    expect(screen.queryByText("✓ Complete")).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Trophy Shelf" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(localStorage.getItem(JARS_STORAGE_KEY)).toBe(raw);
   });
 
   it("renders kept jars with a complete ribbon and poured jars on the trophy shelf", async () => {
@@ -239,7 +298,7 @@ describe("Home", () => {
             name: "Daily reading",
             target: 3,
             color: "mint",
-            marbles: Array.from({ length: 3 }, (_, index) => `m-${index}`),
+            marbles: ["2026-06-08", "2026-06-09"],
             createdAt: "2026-06-01T12:00:00.000Z",
             completedAt: "2026-06-09T12:00:00.000Z",
           },
@@ -266,10 +325,13 @@ describe("Home", () => {
     expect(
       screen.getByRole("heading", { name: "Trophy Shelf" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open Daily reading" }))
-      .toHaveAttribute("href", "/jar?id=jar-1");
-    expect(screen.getByRole("link", { name: "Open Morning walk" }))
-      .toHaveAttribute("href", "/jar?id=jar-2");
-    expect(screen.getAllByText("✓ Complete")).toHaveLength(2);
+    const kept = screen.getByRole("link", { name: "Open Daily reading" });
+    const shelf = screen.getByRole("link", { name: "Open Morning walk" });
+    expect(kept).toHaveAttribute("href", "/jar?id=jar-1");
+    expect(shelf).toHaveAttribute("href", "/jar?id=jar-2");
+    for (const card of [kept, shelf]) {
+      expect(within(card).getByText("Hedefe ulaşıldı")).toBeVisible();
+      expect(within(card).getByText("✓ Complete")).toBeVisible();
+    }
   });
 });
