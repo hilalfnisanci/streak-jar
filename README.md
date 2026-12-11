@@ -33,3 +33,5 @@ opening another tab.
 This repository is currently in its initial setup phase.
 
 After installing project dependencies, run `pnpm test:e2e` to install Chromium, build the static export, and smoke-test the core jar flow locally.
+
+Multi-repo chat test (2026-12-12)
