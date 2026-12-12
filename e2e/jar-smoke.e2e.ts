@@ -218,6 +218,10 @@ savedJars({
     await expectJarColor(detailJar, hex, fillAlpha, `${color} detail`);
     await expectTextContrast(page.getByRole("heading", { level: 1, name, exact: true }), `${color} detail title`);
     await expectTextContrast(page.getByText(`${count} marbles`, { exact: true }), `${color} detail counter`);
+    await expectTextContrast(
+      page.getByRole("img", { name: `${jar.marbles[0].date}: marble added`, exact: true }),
+      `${color} detail history marker`,
+    );
     await page.getByRole("link", { name: "Back", exact: true }).click();
   }
 });
