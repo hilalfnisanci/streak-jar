@@ -324,6 +324,9 @@ export default function JarDetailPage() {
             target={jar.target}
             variant="large"
           />
+          <p className="mt-4 text-center text-sm font-semibold text-ink">
+            Total saved days: {marbleDates.size}
+          </p>
         </aside>
 
         <div>
