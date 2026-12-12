@@ -264,16 +264,18 @@ describe("JarDetailPage", () => {
     },
   );
 
-  it("adds at local 01:00 even if yesterday is done and displays the local streak", () => {
+  it("updates the total saved days and local streak when adding at local 01:00", () => {
     vi.setSystemTime(new Date(2026, 5, 9, 1));
     seedStorage([
       {
         id: "jar-1",
         name: "Daily reading",
-        target: 5,
+        target: 6,
         color: "mint",
         marbles: [
+          "2026-06-03",
           "2026-06-07",
+          "2026-06-08",
           { date: "2026-06-08", at: "2026-06-08T12:00:00.000Z" },
         ],
         createdAt: "2026-06-01T12:00:00.000Z",
@@ -281,10 +283,16 @@ describe("JarDetailPage", () => {
     ]);
     render(<JarDetailPage />);
 
+    const jarVisual = screen.getByRole("img", { name: /Daily reading jar is/ });
+    expect(jarVisual.nextElementSibling).toBe(
+      screen.getByText("Total saved days: 3"),
+    );
+
     fireEvent.click(screen.getByRole("button", { name: "Add today's marble" }));
 
+    expect(screen.getByText("Total saved days: 4")).toBeInTheDocument();
     expect(screen.getByText("3 days in a row 🔥")).toBeInTheDocument();
-    expect(getStoredStorage().jars[0].marbles).toHaveLength(3);
+    expect(getStoredStorage().jars[0].marbles).toHaveLength(5);
   });
 
   it("uses the local day at click time when the page was opened before midnight", () => {
@@ -459,6 +467,8 @@ describe("JarDetailPage", () => {
     ]);
 
     render(<JarDetailPage />);
+
+    expect(screen.getByText("Total saved days: 0")).toBeInTheDocument();
 
     fireEvent.click(
       screen.getByRole("button", { name: "Add today's marble" }),
