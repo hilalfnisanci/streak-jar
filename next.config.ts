@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
   basePath,
   env: { NEXT_PUBLIC_BASE_PATH: basePath },
   trailingSlash: true,
+  // CI runs the explicit four-file lint check separately from the build.
+  eslint: { ignoreDuringBuilds: true },
   images: {
     unoptimized: true,
   },

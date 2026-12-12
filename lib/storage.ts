@@ -128,6 +128,19 @@ export function saveJarStorage(storage: JarStorage) {
   window.localStorage.setItem(JARS_STORAGE_KEY, JSON.stringify(storage));
 }
 
+export function deleteJar(id: string): void {
+  const storage = loadJarStorage();
+  const jars = storage.jars.filter((jar) => jar.id !== id);
+  const completed = storage.completed.filter((jar) => jar.id !== id);
+
+  if (
+    jars.length !== storage.jars.length ||
+    completed.length !== storage.completed.length
+  ) {
+    saveJarStorage({ jars, completed });
+  }
+}
+
 export function saveJars(jars: Jar[]) {
   saveJarStorage({
     ...loadJarStorage(),

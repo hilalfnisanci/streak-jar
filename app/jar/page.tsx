@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { CelebrationModal } from "../components/celebration-modal";
@@ -10,6 +11,7 @@ import { cn } from "../../lib/cn";
 import { getJarColor } from "../../lib/jar-colors";
 import { getLocalDateKey } from "../../lib/local-date";
 import {
+  deleteJar,
   findJarById,
   type Jar,
   type MarbleEntry,
@@ -112,13 +114,17 @@ function HistoryGrid({
 }
 
 export default function JarDetailPage() {
+  const router = useRouter();
   const [jarId, setJarId] = useState("");
   const [jar, setJar] = useState<Jar | null>(null);
   const [hasLoaded, setHasLoaded] = useState(false);
   const [isCelebrating, setIsCelebrating] = useState(false);
+  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const [shouldFocusReminder, setShouldFocusReminder] = useState(false);
   const celebrationTimerRef = useRef<number | null>(null);
   const addButtonRef = useRef<HTMLButtonElement>(null);
+  const deleteButtonRef = useRef<HTMLButtonElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const today = getLocalDateKey(new Date());
 
@@ -185,12 +191,12 @@ export default function JarDetailPage() {
       return;
     }
 
-    if (!isCelebrating) {
+    if (!isCelebrating && !isConfirmingDelete) {
       const addButton = addButtonRef.current;
       (addButton && !addButton.disabled ? addButton : headingRef.current)?.focus();
     }
     setShouldFocusReminder(false);
-  }, [isCelebrating, shouldFocusReminder]);
+  }, [isCelebrating, isConfirmingDelete, shouldFocusReminder]);
 
   useEffect(() => {
     return () => {
@@ -212,10 +218,27 @@ export default function JarDetailPage() {
     streakCount >= 3;
 
   const handleAddToday = () => {
+    if (!jar || isConfirmingDelete) {
+      return;
+    }
+
+    const storage = loadJarStorage();
+    const currentJar = storage.jars.find((candidate) => candidate.id === jar.id);
+
+    if (!currentJar) {
+      setJar(storage.completed.find((candidate) => candidate.id === jar.id) ?? null);
+      return;
+    }
+
     const now = new Date();
     const date = getLocalDateKey(now);
 
-    if (!jar || marbleDates.has(date) || jar.completedAt) {
+    if (
+      currentJar.completedAt ||
+      currentJar.marbles.length >= currentJar.target ||
+      getMarbleDateSet(currentJar.marbles).has(date)
+    ) {
+      setJar(currentJar);
       return;
     }
 
@@ -224,20 +247,20 @@ export default function JarDetailPage() {
       at: now.toISOString(),
     };
     const updatedMarbles = [
-      ...jar.marbles,
+      ...currentJar.marbles,
       newMarble,
     ];
-    const justCompleted = updatedMarbles.length === jar.target;
+    const justCompleted = updatedMarbles.length === currentJar.target;
     const updatedJar: Jar = {
-      ...jar,
+      ...currentJar,
       marbles: updatedMarbles,
     };
-    const updatedJars = loadJarStorage().jars.map((candidateJar) =>
+    const updatedJars = storage.jars.map((candidateJar) =>
       candidateJar.id === jar.id ? updatedJar : candidateJar,
     );
 
     saveJarStorage({
-      ...loadJarStorage(),
+      ...storage,
       jars: updatedJars,
     });
     setJar(updatedJar);
@@ -251,15 +274,24 @@ export default function JarDetailPage() {
   };
 
   const completeJar = (destination: "display" | "trophy") => {
-    if (!jar) {
+    if (!jar || isConfirmingDelete) {
+      return;
+    }
+
+    const storage = loadJarStorage();
+    const currentJar =
+      storage.jars.find((candidate) => candidate.id === jar.id) ??
+      storage.completed.find((candidate) => candidate.id === jar.id);
+    if (!currentJar) {
+      setJar(null);
+      setIsCelebrating(false);
       return;
     }
 
     const completedJar: Jar = {
-      ...jar,
-      completedAt: jar.completedAt ?? new Date().toISOString(),
+      ...currentJar,
+      completedAt: currentJar.completedAt ?? new Date().toISOString(),
     };
-    const storage = loadJarStorage();
     const activeJars =
       destination === "display"
         ? storage.jars.map((candidateJar) =>
@@ -287,6 +319,40 @@ export default function JarDetailPage() {
     });
     setJar(completedJar);
     setIsCelebrating(false);
+  };
+
+  const openDeleteConfirmation = () => {
+    if (isCelebrating || isConfirmingDelete) {
+      return;
+    }
+
+    if (celebrationTimerRef.current !== null) {
+      window.clearTimeout(celebrationTimerRef.current);
+      celebrationTimerRef.current = null;
+    }
+    setIsConfirmingDelete(true);
+  };
+
+  const cancelDelete = () => {
+    setIsConfirmingDelete(false);
+    setDeleteError("");
+    deleteButtonRef.current?.focus();
+  };
+
+  const confirmDelete = () => {
+    if (!jar || !isConfirmingDelete) {
+      return;
+    }
+
+    try {
+      deleteJar(jar.id);
+    } catch {
+      setDeleteError("Could not delete this jar on this device. Please try again.");
+      return;
+    }
+    setIsConfirmingDelete(false);
+    setJar(null);
+    router.replace("/");
   };
 
   if (!hasLoaded) {
@@ -369,7 +435,10 @@ export default function JarDetailPage() {
               </p>
               <Button
                 className="mt-5"
-                onClick={() => setIsCelebrating(true)}
+                disabled={isConfirmingDelete}
+                onClick={() => {
+                  if (!isConfirmingDelete) setIsCelebrating(true);
+                }}
               >
                 Finish this jar
               </Button>
@@ -377,7 +446,7 @@ export default function JarDetailPage() {
           ) : (
             <Button
               className="mt-8 w-full sm:w-auto"
-              disabled={isDoneToday}
+              disabled={isDoneToday || isConfirmingDelete}
               onClick={handleAddToday}
               ref={addButtonRef}
               size="lg"
@@ -392,6 +461,44 @@ export default function JarDetailPage() {
           ) : (
             <DailyReminder key={jar.id} jarId={jar.id} isDoneToday={isDoneToday} />
           )}
+          <Button
+            aria-disabled={isConfirmingDelete || undefined}
+            aria-expanded={isConfirmingDelete}
+            className="mt-5"
+            disabled={isCelebrating}
+            onClick={openDeleteConfirmation}
+            ref={deleteButtonRef}
+            variant="secondary"
+          >
+            Delete jar
+          </Button>
+          {isConfirmingDelete ? (
+            <section
+              aria-labelledby="delete-jar-title"
+              className={cardClasses("mt-4 bg-white/75 p-5")}
+            >
+              <h2
+                className="font-heading text-2xl font-semibold text-ink"
+                id="delete-jar-title"
+              >
+                Delete this jar?
+              </h2>
+              <p className="mt-2 text-sm leading-6 text-soft-ink">
+                This permanently deletes {jar.name} and its marbles from this browser.
+              </p>
+              {deleteError ? (
+                <p className="mt-2 text-sm text-ink" role="alert">
+                  {deleteError}
+                </p>
+              ) : null}
+              <div className="mt-4 flex flex-wrap gap-3">
+                <Button autoFocus onClick={cancelDelete} variant="secondary">
+                  Cancel
+                </Button>
+                <Button onClick={confirmDelete}>Confirm delete</Button>
+              </div>
+            </section>
+          ) : null}
         </div>
       </div>
 

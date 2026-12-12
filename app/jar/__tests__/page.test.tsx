@@ -1,13 +1,37 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 
 import { setJarReminder, setReminderTime } from "../../../lib/reminders";
 import {
+  deleteJar,
   type Jar,
   type JarStorage,
   JARS_STORAGE_KEY,
 } from "../../../lib/storage";
 import * as streak from "../../../lib/streak";
 import JarDetailPage from "../page";
+
+const replace = vi.fn();
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace }),
+}));
+
+const deletionTarget: Jar = {
+  id: "jar-1",
+  name: "Daily reading",
+  target: 1,
+  color: "mint",
+  marbles: [],
+  createdAt: "2026-06-01T12:00:00.000Z",
+};
+const activeSibling = { ...deletionTarget, id: "active-sibling", name: "Stretch" };
+const trophySibling = {
+  ...deletionTarget,
+  id: "trophy-sibling",
+  name: "Walk",
+  marbles: ["2026-06-08"],
+  completedAt: "2026-06-08T12:00:00.000Z",
+};
 
 function seedStorage(jars: Jar[], completed: Jar[] = []) {
   localStorage.setItem(
@@ -42,6 +66,7 @@ function setJarQuery(id: string) {
 describe("JarDetailPage", () => {
   beforeEach(() => {
     localStorage.clear();
+    replace.mockReset();
     setJarQuery("jar-1");
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-09T12:00:00.000Z"));
@@ -445,6 +470,116 @@ describe("JarDetailPage", () => {
     expect(storedJar.marbles).toHaveLength(3);
     expect(storedJar).not.toHaveProperty("completedAt");
   });
+
+  it("keeps delete confirmation focused through a pending celebration and cancels without writing", () => {
+    seedStorage([deletionTarget]);
+    render(<JarDetailPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Add today's marble" }));
+    const before = localStorage.getItem(JARS_STORAGE_KEY);
+    const deleteButton = screen.getByRole("button", { name: "Delete jar" });
+    fireEvent.click(deleteButton);
+    const prompt = screen.getByRole("region", { name: "Delete this jar?" });
+    const cancelButton = within(prompt).getByRole("button", { name: "Cancel" });
+    const finishButton = screen.getByRole("button", { name: "Finish this jar" });
+    expect(cancelButton).toHaveFocus();
+    expect(finishButton).toBeDisabled();
+
+    fireEvent.click(finishButton);
+    advanceToCelebration();
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(cancelButton).toHaveFocus();
+    fireEvent.click(cancelButton);
+    expect(prompt).not.toBeInTheDocument();
+    expect(deleteButton).toHaveFocus();
+    expect(localStorage.getItem(JARS_STORAGE_KEY)).toBe(before);
+    expect(replace).not.toHaveBeenCalled();
+
+    expect(finishButton).toBeEnabled();
+    fireEvent.click(finishButton);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it.each(["active", "trophy shelf"] as const)(
+    "persists deletion from %s storage before routing home",
+    (list) => {
+      const trophyTarget = {
+        ...trophySibling,
+        id: deletionTarget.id,
+        name: deletionTarget.name,
+      };
+      seedStorage(
+        list === "active" ? [deletionTarget, activeSibling] : [activeSibling],
+        list === "trophy shelf" ? [trophySibling, trophyTarget] : [trophySibling],
+      );
+      let storageAtNavigation: JarStorage | undefined;
+      replace.mockImplementation(() => {
+        storageAtNavigation = getStoredStorage();
+      });
+      render(<JarDetailPage />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Delete jar" }));
+      fireEvent.click(screen.getByRole("button", { name: "Confirm delete" }));
+
+      expect(replace).toHaveBeenCalledExactlyOnceWith("/");
+      expect(storageAtNavigation).toEqual({
+        jars: [activeSibling],
+        completed: [trophySibling],
+      });
+    },
+  );
+
+  it("keeps a failed deletion open for retry without navigating or changing storage", () => {
+    seedStorage([deletionTarget]);
+    const before = localStorage.getItem(JARS_STORAGE_KEY);
+    render(<JarDetailPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Delete jar" }));
+    const confirmButton = screen.getByRole("button", { name: "Confirm delete" });
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("Storage blocked", "QuotaExceededError");
+    });
+
+    fireEvent.click(confirmButton);
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not delete this jar");
+    expect(confirmButton).toBeEnabled();
+    expect(localStorage.getItem(JARS_STORAGE_KEY)).toBe(before);
+    expect(replace).not.toHaveBeenCalled();
+
+    write.mockRestore();
+    fireEvent.click(confirmButton);
+    expect(getStoredStorage()).toEqual({ jars: [], completed: [] });
+    expect(replace).toHaveBeenCalledExactlyOnceWith("/");
+  });
+
+  it.each(["adding a marble", "pouring into the trophy shelf"] as const)(
+    "does not write a jar deleted after rendering when %s",
+    (action) => {
+      seedStorage([deletionTarget, activeSibling], [trophySibling]);
+      render(<JarDetailPage />);
+      const addButton = screen.getByRole("button", { name: "Add today's marble" });
+      if (action === "pouring into the trophy shelf") {
+        fireEvent.click(addButton);
+        advanceToCelebration();
+      }
+      const actionButton =
+        action === "adding a marble"
+          ? addButton
+          : screen.getByRole("button", { name: "Pour into trophy shelf" });
+      deleteJar(deletionTarget.id);
+      const before = localStorage.getItem(JARS_STORAGE_KEY);
+      const write = vi.spyOn(Storage.prototype, "setItem");
+
+      fireEvent.click(actionButton);
+      advanceToCelebration();
+
+      expect(screen.getByRole("heading", { name: "Jar not found" })).toBeInTheDocument();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(write).not.toHaveBeenCalled();
+      expect(localStorage.getItem(JARS_STORAGE_KEY)).toBe(before);
+    },
+  );
 
   it("dismisses the celebration without completing the jar", () => {
     seedStorage([
