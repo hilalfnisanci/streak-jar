@@ -19,10 +19,6 @@ function seedStorage(jars: unknown[], completed: unknown[] = []) {
   );
 }
 
-function seedLegacyJars(jars: Jar[]) {
-  localStorage.setItem(JARS_STORAGE_KEY, JSON.stringify(jars));
-}
-
 function getStoredStorage() {
   return JSON.parse(
     localStorage.getItem(JARS_STORAGE_KEY) ?? '{"jars":[],"completed":[]}',
@@ -389,9 +385,10 @@ describe("JarDetailPage", () => {
       marbles: [],
       createdAt: "2026-06-01T12:00:00.000Z",
     };
-    const rejected = [{ ...jar, id: "broken", marbles: null, extra: "untouched" }, null];
-    seedStorage([...rejected, jar]);
-    const initial = localStorage.getItem(JARS_STORAGE_KEY);
+    const rejected = String.raw`{ "id": "broken", "marbles": null, "extra": [1e400, "],}:\""] }`;
+    const rejectedCompleted = '{"id":"broken-completed","marbles":null,"extra":9007199254740993}';
+    const initial = String.raw`{"jars":[null,${rejected},${JSON.stringify(jar)}],"compl\u0065ted":[${rejectedCompleted}]}`;
+    localStorage.setItem(JARS_STORAGE_KEY, initial);
 
     setJarQuery("broken");
     const { unmount } = render(<JarDetailPage />);
@@ -406,10 +403,14 @@ describe("JarDetailPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add today's marble" }));
 
     expect(screen.getByText("1 / 5 marbles")).toBeInTheDocument();
-    const { jars } = getStoredStorage();
+    const { jars, completed } = getStoredStorage();
     const saved = jars.find((entry) => entry?.id === jar.id);
     expect(saved?.marbles).toHaveLength(1);
-    expect(jars.filter((entry) => entry?.id !== jar.id)).toEqual(rejected);
+    expect(jars.filter((entry) => entry?.id !== jar.id)).toEqual([null, JSON.parse(rejected)]);
+    expect(completed).toEqual([JSON.parse(rejectedCompleted)]);
+    const raw = localStorage.getItem(JARS_STORAGE_KEY);
+    expect(raw).toContain(rejected);
+    expect(raw).toContain(rejectedCompleted);
   });
 
   it("does not overwrite today's marble when another tab added it after render", () => {
@@ -672,26 +673,32 @@ describe("JarDetailPage", () => {
   });
 
   it("keeps legacy jars without completedAt in the in-progress flow", () => {
-    seedLegacyJars([
-      {
-        id: "jar-1",
-        name: "Daily reading",
-        target: 4,
-        color: "mint",
-        marbles: [
-          { date: "2026-06-06", at: "2026-06-06T12:00:00.000Z" },
-          { date: "2026-06-07", at: "2026-06-07T12:00:00.000Z" },
-          { date: "2026-06-08", at: "2026-06-08T12:00:00.000Z" },
-        ],
-        createdAt: "2026-06-01T12:00:00.000Z",
-      },
-    ]);
+    const jar: Jar = {
+      id: "jar-1",
+      name: "Daily reading",
+      target: 5,
+      color: "mint",
+      marbles: [
+        { date: "2026-06-06", at: "2026-06-06T12:00:00.000Z" },
+        { date: "2026-06-07", at: "2026-06-07T12:00:00.000Z" },
+        { date: "2026-06-08", at: "2026-06-08T12:00:00.000Z" },
+      ],
+      createdAt: "2026-06-01T12:00:00.000Z",
+    };
+    const rejected = '{"id":"broken-legacy","marbles":null,"extra":1e400}';
+    localStorage.setItem(JARS_STORAGE_KEY, `[${rejected},${JSON.stringify(jar)}]`);
 
     render(<JarDetailPage />);
 
-    expect(
-      screen.getByRole("button", { name: "Add today's marble" }),
-    ).toBeEnabled();
+    const addButton = screen.getByRole("button", { name: "Add today's marble" });
+    expect(addButton).toBeEnabled();
     expect(screen.queryByText("✓ Complete")).not.toBeInTheDocument();
+
+    fireEvent.click(addButton);
+    const { jars, completed } = getStoredStorage();
+    expect(jars).toHaveLength(2);
+    expect(jars.find((entry) => entry.id === jar.id)?.marbles).toHaveLength(4);
+    expect(completed).toEqual([]);
+    expect(localStorage.getItem(JARS_STORAGE_KEY)).toContain(rejected);
   });
 });
