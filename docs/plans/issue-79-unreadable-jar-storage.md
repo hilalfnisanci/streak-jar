@@ -29,6 +29,9 @@ storage recovery and the existing unparseable-payload fallback out of scope.
   create, or import into an accidental deletion: each operation writes back
   whole jar lists derived from that read. Settings export and recap need
   safe data too, but don't write to the key.
+- Applying the URL-safe ID rule only on reads would let Settings report a
+  successful import for a jar that Home then hides: `lib/backup.ts` currently
+  accepts any nonempty string ID.
 - The reminder scheduler uses a separate fail-closed reader. Treating a
   damaged snapshot as an empty or partial one there would change notification
   decisions; leave that reader's behavior intact.
@@ -48,8 +51,9 @@ storage recovery and the existing unparseable-payload fallback out of scope.
    versioned file-import rules:
    older color strings fall back in the UI, and historically tolerated marble
    strings still count toward fill while streak code ignores invalid dates.
-   Don't trim, synthesize, or coerce stored progress. Do not change
-   `parseBackup` or relax `readJarStorageForReminders`.
+   Don't trim, synthesize, or coerce stored progress. Share the ID check with
+   import (step 3), not the whole record validator. Do not relax
+   `readJarStorageForReminders`.
 2. **Use the filtered view in ordinary reads.** Keep `loadJarStorage` returning
    only valid `JarStorage`, so Home (both shelves), recap, Settings history
    and backup exports, and import conflict preview use safe records. Exports
@@ -72,8 +76,14 @@ storage recovery and the existing unparseable-payload fallback out of scope.
    normalize a legacy envelope as before. Replace all production read/replace
    paths: add and complete (keep or pour) in `app/jar/page.tsx`, create
    (including the `saveJars` path) in `app/jars/new/page.tsx`, and import
-   apply in `app/settings/page.tsx`. For each detail mutation, check eligibility
-   inside the write callback against the latest snapshot, not rendered state.
+   apply in `app/settings/page.tsx`. Validate IDs in both incoming lists using
+   the shared URL round-trip check in `lib/backup.ts`'s `parseBackup`, before
+   Settings can preview conflicts or write (with or without confirmation).
+   Reject the whole file through the existing validation alert, with no
+   storage changes or success summary. Keep the backup version, file format
+   and other import validation rules unchanged. For each detail mutation, check
+   eligibility inside the write callback against the latest snapshot, not
+   rendered state.
    Both actions require a valid jar on the active shelf that is not already
    completed. Add also requires `marbles.length < target` and no marble for
    the local date at click time; completing (keep or pour) requires
@@ -108,6 +118,12 @@ storage recovery and the existing unparseable-payload fallback out of scope.
   still-enabled Add button and assert no write, the other tab's marble
   remains exactly once with its original timestamp, and the control now
   shows the day as done.
+- In `app/settings/__tests__/page.test.tsx`, update the existing
+  “lists validation errors and leaves storage untouched” case to import an
+  otherwise valid backup whose jar ID is a lone surrogate (`"\uD800"`, escaped
+  in the JSON). Assert that the alert identifies the invalid ID, no conflict
+  dialog or import success appears, and the raw `streak-jar.jars` value is
+  unchanged. Keep the out-of-range target coverage in `lib/backup.test.ts`.
 - Extend the existing Settings import re-read scenario with a rejected
   record in the completed list. After confirmation, verify it survives
   alongside the valid jar written between file selection and confirmation.
