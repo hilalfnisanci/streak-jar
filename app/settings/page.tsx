@@ -36,7 +36,7 @@ import {
   type JarStorage,
   loadJarStorage,
   readJarStorageForReminders,
-  saveJarStorage,
+  updateJarStorage,
 } from "../../lib/storage";
 
 const MAX_SHOWN_ERRORS = 5;
@@ -212,14 +212,10 @@ export default function SettingsPage() {
     incoming: JarStorage,
     choices: Record<string, ConflictChoice>,
   ) => {
-    const { storage, summary } = mergeBackup(
-      loadJarStorage(),
-      incoming,
-      choices,
-      createJarId,
-    );
-
-    saveJarStorage(storage);
+    const summary = updateJarStorage((current) => {
+      const { storage, summary } = mergeBackup(current, incoming, choices, createJarId);
+      return { storage, result: summary };
+    });
     setStatus(formatSummary(summary));
   };
 

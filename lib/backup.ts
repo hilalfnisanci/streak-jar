@@ -1,4 +1,5 @@
 import { jarColorOrder } from "./jar-colors";
+import { isRoutableJarId } from "./jar-id";
 import { type Jar, type JarStorage, type MarbleEntry } from "./storage";
 import { isValidDateKey } from "./streak";
 
@@ -75,8 +76,8 @@ function parseJar(value: unknown, path: string, errors: string[]): Jar | undefin
   const errorCount = errors.length;
   const { id, name, target, color, marbles, createdAt, completedAt } = value;
 
-  if (typeof id !== "string" || id === "") {
-    errors.push(`${path}.id: must be a non-empty string`);
+  if (!isRoutableJarId(id)) {
+    errors.push(`${path}.id: must be a non-empty string that can be used in a jar link`);
   }
 
   if (typeof name !== "string" || name.trim() === "") {

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { CelebrationModal } from "../components/celebration-modal";
 import { getJarFillPercent, Jar as JarVisual } from "../components/jar";
@@ -11,10 +11,8 @@ import { getJarColor } from "../../lib/jar-colors";
 import { getLocalDateKey } from "../../lib/local-date";
 import {
   findJarById,
-  type Jar,
-  type MarbleEntry,
-  loadJarStorage,
-  saveJarStorage,
+  type JarLookup,
+  updateJarStorage,
 } from "../../lib/storage";
 import { computeStreak, getMarbleDateSet } from "../../lib/streak";
 import { DailyReminder } from "./daily-reminder";
@@ -40,18 +38,22 @@ function readJarIdFromLocation() {
   return new URLSearchParams(window.location.search).get("id") ?? "";
 }
 
-function NotFoundState() {
+function UnavailableJar({ unreadable }: { unreadable: boolean }) {
   return (
     <section className="mx-auto flex min-h-[calc(100vh-88px)] w-full max-w-3xl flex-col items-center justify-center px-5 pb-16 text-center">
-      <p className="text-sm font-semibold uppercase tracking-wide text-soft-ink">
-        404
-      </p>
+      {!unreadable && (
+        <p className="text-sm font-semibold uppercase tracking-wide text-soft-ink">
+          404
+        </p>
+      )}
       <h1 className="mt-3 font-heading text-4xl font-semibold leading-tight text-ink">
-        Jar not found
+        {unreadable ? "Bu kavanoz okunamadı" : "Jar not found"}
       </h1>
-      <p className="mt-4 max-w-md text-base leading-7 text-soft-ink">
-        This jar is not saved in this browser.
-      </p>
+      {!unreadable && (
+        <p className="mt-4 max-w-md text-base leading-7 text-soft-ink">
+          This jar is not saved in this browser.
+        </p>
+      )}
       <Link
         className={cn("mt-8", buttonClasses())}
         href="/"
@@ -113,8 +115,8 @@ function HistoryGrid({
 
 export default function JarDetailPage() {
   const [jarId, setJarId] = useState("");
-  const [jar, setJar] = useState<Jar | null>(null);
-  const [hasLoaded, setHasLoaded] = useState(false);
+  const [lookup, setLookup] = useState<JarLookup | null>(null);
+  const jar = lookup?.status === "found" ? lookup.jar : null;
   const [isCelebrating, setIsCelebrating] = useState(false);
   const [shouldFocusReminder, setShouldFocusReminder] = useState(false);
   const celebrationTimerRef = useRef<number | null>(null);
@@ -122,13 +124,31 @@ export default function JarDetailPage() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const today = getLocalDateKey(new Date());
 
+  const clearCelebration = useCallback(() => {
+    if (celebrationTimerRef.current !== null) {
+      window.clearTimeout(celebrationTimerRef.current);
+      celebrationTimerRef.current = null;
+    }
+    setIsCelebrating(false);
+  }, []);
+
   useEffect(() => {
     const currentJarId = readJarIdFromLocation();
-    const loadCurrentJar = () => setJar(findJarById(currentJarId) ?? null);
+    const loadCurrentJar = () => {
+      const latest = findJarById(currentJarId);
+      setLookup(latest);
+      if (
+        latest.status !== "found" ||
+        latest.shelf !== "jars" ||
+        latest.jar.completedAt ||
+        latest.jar.marbles.length < latest.jar.target
+      ) {
+        clearCelebration();
+      }
+    };
 
     setJarId(currentJarId);
     loadCurrentJar();
-    setHasLoaded(true);
 
     const focusReminder = () => {
       // A notification may outlive a marble added (or a jar completed) in another tab.
@@ -178,7 +198,7 @@ export default function JarDetailPage() {
       worker?.removeEventListener("message", handleReminderMessage);
       window.removeEventListener("hashchange", handleReminderHash);
     };
-  }, []);
+  }, [clearCelebration]);
 
   useEffect(() => {
     if (!shouldFocusReminder) {
@@ -211,38 +231,45 @@ export default function JarDetailPage() {
     Number.isInteger(streakCount) &&
     streakCount >= 3;
 
+  const refreshStaleAction = () => {
+    setLookup(findJarById(jarId));
+    clearCelebration();
+  };
+
   const handleAddToday = () => {
     const now = new Date();
     const date = getLocalDateKey(now);
+    const updated = updateJarStorage((storage) => {
+      const current = storage.jars.find((candidate) => candidate.id === jarId);
+      if (
+        !current ||
+        current.completedAt ||
+        current.marbles.length >= current.target ||
+        getMarbleDateSet(current.marbles).has(date)
+      ) {
+        return { result: null };
+      }
 
-    if (!jar || marbleDates.has(date) || jar.completedAt) {
+      const next = {
+        ...current,
+        marbles: [...current.marbles, { date, at: now.toISOString() }],
+      };
+      return {
+        storage: {
+          ...storage,
+          jars: storage.jars.map((candidate) => candidate === current ? next : candidate),
+        },
+        result: next,
+      };
+    });
+
+    if (!updated) {
+      refreshStaleAction();
       return;
     }
 
-    const newMarble: MarbleEntry = {
-      date,
-      at: now.toISOString(),
-    };
-    const updatedMarbles = [
-      ...jar.marbles,
-      newMarble,
-    ];
-    const justCompleted = updatedMarbles.length === jar.target;
-    const updatedJar: Jar = {
-      ...jar,
-      marbles: updatedMarbles,
-    };
-    const updatedJars = loadJarStorage().jars.map((candidateJar) =>
-      candidateJar.id === jar.id ? updatedJar : candidateJar,
-    );
-
-    saveJarStorage({
-      ...loadJarStorage(),
-      jars: updatedJars,
-    });
-    setJar(updatedJar);
-
-    if (justCompleted) {
+    setLookup({ status: "found", jar: updated, shelf: "jars" });
+    if (updated.marbles.length >= updated.target) {
       celebrationTimerRef.current = window.setTimeout(() => {
         setIsCelebrating(true);
         celebrationTimerRef.current = null;
@@ -251,55 +278,52 @@ export default function JarDetailPage() {
   };
 
   const completeJar = (destination: "display" | "trophy") => {
-    if (!jar) {
+    const updated = updateJarStorage((storage) => {
+      const current = storage.jars.find((candidate) => candidate.id === jarId);
+      if (!current || current.completedAt || current.marbles.length < current.target) {
+        return { result: null };
+      }
+
+      const next = { ...current, completedAt: new Date().toISOString() };
+      const otherCompleted = storage.completed.filter((candidate) => candidate.id !== jarId);
+      return {
+        storage: destination === "display"
+          ? {
+              jars: storage.jars.map((candidate) => candidate === current ? next : candidate),
+              completed: otherCompleted,
+            }
+          : {
+              jars: storage.jars.filter((candidate) => candidate.id !== jarId),
+              completed: [next, ...otherCompleted],
+            },
+        result: next,
+      };
+    });
+
+    if (!updated) {
+      refreshStaleAction();
       return;
     }
 
-    const completedJar: Jar = {
-      ...jar,
-      completedAt: jar.completedAt ?? new Date().toISOString(),
-    };
-    const storage = loadJarStorage();
-    const activeJars =
-      destination === "display"
-        ? storage.jars.map((candidateJar) =>
-            candidateJar.id === jar.id ? completedJar : candidateJar,
-          )
-        : storage.jars.filter((candidateJar) => candidateJar.id !== jar.id);
-    const nextActiveJars =
-      destination === "display" &&
-      !activeJars.some((candidateJar) => candidateJar.id === jar.id)
-        ? [...activeJars, completedJar]
-        : activeJars;
-    const completedJars =
-      destination === "trophy"
-        ? [
-            completedJar,
-            ...storage.completed.filter(
-              (candidateJar) => candidateJar.id !== jar.id,
-            ),
-          ]
-        : storage.completed.filter((candidateJar) => candidateJar.id !== jar.id);
-
-    saveJarStorage({
-      jars: nextActiveJars,
-      completed: completedJars,
+    setLookup({
+      status: "found",
+      jar: updated,
+      shelf: destination === "display" ? "jars" : "completed",
     });
-    setJar(completedJar);
-    setIsCelebrating(false);
+    clearCelebration();
   };
 
-  if (!hasLoaded) {
+  if (!lookup) {
     return null;
   }
 
-  if (!jar || !jarId) {
-    return <NotFoundState />;
+  if (lookup.status !== "found" || !jar) {
+    return <UnavailableJar unreadable={lookup.status === "unreadable"} />;
   }
 
   const colorStyles = getJarColor(jar.color);
   const fillPercent = getJarFillPercent(jar.marbles.length, jar.target);
-  const isCompleted = Boolean(jar.completedAt);
+  const isCompleted = lookup.shelf === "completed" || Boolean(jar.completedAt);
   const isFull = jar.marbles.length >= jar.target;
 
   return (

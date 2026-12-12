@@ -207,6 +207,14 @@ describe("Home", () => {
           marbles: Array.from({ length: 10 }, (_, index) => `p-${index}`),
           createdAt: "2026-06-09T12:00:00.000Z",
         },
+        {
+          id: "\uD800",
+          name: "Unreadable ID",
+          target: 10,
+          color: "mint",
+          marbles: [],
+          createdAt: "2026-06-09T12:00:00.000Z",
+        },
       ]),
     );
 
@@ -216,6 +224,7 @@ describe("Home", () => {
       await screen.findByRole("heading", { name: "Your jars" }),
     ).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: /^Open / })).toHaveLength(3);
+    expect(screen.queryByRole("link", { name: "Open Unreadable ID" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open Daily reading" }))
       .toHaveAttribute("href", "/jar?id=jar-1");
     expect(screen.getByText("12 / 30")).toBeInTheDocument();
@@ -254,6 +263,15 @@ describe("Home", () => {
             createdAt: "2026-06-01T12:00:00.000Z",
             completedAt: "2026-06-09T12:00:00.000Z",
           },
+          {
+            id: "broken-completed",
+            name: "Unreadable trophy",
+            target: 2,
+            color: "mint",
+            marbles: [null],
+            createdAt: "2026-06-01T12:00:00.000Z",
+            completedAt: "2026-06-09T12:00:00.000Z",
+          },
         ],
       }),
     );
@@ -270,6 +288,7 @@ describe("Home", () => {
       .toHaveAttribute("href", "/jar?id=jar-1");
     expect(screen.getByRole("link", { name: "Open Morning walk" }))
       .toHaveAttribute("href", "/jar?id=jar-2");
+    expect(screen.queryByRole("link", { name: "Open Unreadable trophy" })).not.toBeInTheDocument();
     expect(screen.getAllByText("✓ Complete")).toHaveLength(2);
   });
 });

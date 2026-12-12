@@ -9,7 +9,7 @@ import {
 import * as streak from "../../../lib/streak";
 import JarDetailPage from "../page";
 
-function seedStorage(jars: Jar[], completed: Jar[] = []) {
+function seedStorage(jars: unknown[], completed: unknown[] = []) {
   localStorage.setItem(
     JARS_STORAGE_KEY,
     JSON.stringify({
@@ -380,6 +380,63 @@ describe("JarDetailPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows an unreadable jar without losing rejected rows when adding to a sibling", () => {
+    const jar: Jar = {
+      id: "jar-1",
+      name: "Daily reading",
+      target: 5,
+      color: "mint",
+      marbles: [],
+      createdAt: "2026-06-01T12:00:00.000Z",
+    };
+    const rejected = [{ ...jar, id: "broken", marbles: null, extra: "untouched" }, null];
+    seedStorage([...rejected, jar]);
+    const initial = localStorage.getItem(JARS_STORAGE_KEY);
+
+    setJarQuery("broken");
+    const { unmount } = render(<JarDetailPage />);
+    expect(screen.getByRole("heading", { name: "Bu kavanoz okunamadı" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to jars" })).toHaveAttribute("href", "/");
+    expect(screen.queryByRole("button", { name: "Add today's marble" })).not.toBeInTheDocument();
+    expect(localStorage.getItem(JARS_STORAGE_KEY)).toBe(initial);
+
+    unmount();
+    setJarQuery(jar.id);
+    render(<JarDetailPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Add today's marble" }));
+
+    expect(screen.getByText("1 / 5 marbles")).toBeInTheDocument();
+    const { jars } = getStoredStorage();
+    const saved = jars.find((entry) => entry?.id === jar.id);
+    expect(saved?.marbles).toHaveLength(1);
+    expect(jars.filter((entry) => entry?.id !== jar.id)).toEqual(rejected);
+  });
+
+  it("does not overwrite today's marble when another tab added it after render", () => {
+    vi.setSystemTime(new Date(2026, 5, 9, 12));
+    const jar: Jar = {
+      id: "jar-1",
+      name: "Daily reading",
+      target: 5,
+      color: "mint",
+      marbles: [],
+      createdAt: "2026-06-01T12:00:00.000Z",
+    };
+    seedStorage([jar]);
+    render(<JarDetailPage />);
+    const addButton = screen.getByRole("button", { name: "Add today's marble" });
+    const otherTabMarble = { date: "2026-06-09", at: new Date(2026, 5, 9, 10).toISOString() };
+    seedStorage([{ ...jar, marbles: [otherTabMarble] }]);
+    const write = vi.spyOn(Storage.prototype, "setItem");
+
+    expect(addButton).toBeEnabled();
+    fireEvent.click(addButton);
+
+    expect(write).not.toHaveBeenCalled();
+    expect(getStoredStorage().jars[0].marbles).toEqual([otherTabMarble]);
+    expect(screen.getByRole("button", { name: "Done for today ✓" })).toBeDisabled();
+  });
+
   it("renders a 404 state when the jar id is not stored", () => {
     setJarQuery("missing-jar");
     seedStorage([
@@ -388,7 +445,7 @@ describe("JarDetailPage", () => {
         name: "Daily reading",
         target: 5,
         color: "mint",
-        marbles: [],
+        marbles: null,
         createdAt: "2026-06-01T12:00:00.000Z",
       },
     ]);

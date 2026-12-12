@@ -22,7 +22,7 @@ import {
   setJarReminder,
   useReminderSettings,
 } from "../../../lib/reminders";
-import { type Jar, loadJarStorage, saveJars } from "../../../lib/storage";
+import { type Jar, updateJarStorage } from "../../../lib/storage";
 
 export default function NewJarPage() {
   const router = useRouter();
@@ -86,9 +86,10 @@ export default function NewJarPage() {
 
     let isFirstJar: boolean;
     try {
-      const storage = loadJarStorage();
-      isFirstJar = storage.jars.length === 0 && storage.completed.length === 0;
-      saveJars([...storage.jars, newJar]);
+      isFirstJar = updateJarStorage((storage) => ({
+        storage: { ...storage, jars: [...storage.jars, newJar] },
+        result: storage.jars.length === 0 && storage.completed.length === 0,
+      }));
     } catch {
       setSaveError("Could not save your jar on this device. Please try again.");
       return;

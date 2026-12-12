@@ -1,3 +1,5 @@
+import { isRoutableJarId } from "./jar-id";
+
 export const JARS_STORAGE_KEY = "streak-jar.jars";
 
 export type MarbleEntry =
@@ -22,45 +24,77 @@ export type JarStorage = {
   completed: Jar[];
 };
 
-// Persist jars as active and completed lists. Legacy installs stored a bare
-// Jar[]; normalize that shape on read so older data keeps working.
-function normalizeJarStorage(value: unknown): JarStorage {
+type RawJarStorage = { jars: unknown[]; completed: unknown[] };
+
+function normalizeJarStorage(value: unknown): RawJarStorage {
+  // Legacy installs stored a bare active list.
   if (Array.isArray(value)) {
-    return { jars: value as Jar[], completed: [] };
+    return { jars: value, completed: [] };
   }
 
   if (value && typeof value === "object") {
-    const storedValue = value as Partial<JarStorage>;
-
+    const { jars, completed } = value as Partial<RawJarStorage>;
     return {
-      jars: Array.isArray(storedValue.jars) ? storedValue.jars : [],
-      completed: Array.isArray(storedValue.completed)
-        ? storedValue.completed
-        : [],
+      jars: Array.isArray(jars) ? jars : [],
+      completed: Array.isArray(completed) ? completed : [],
     };
   }
 
   return { jars: [], completed: [] };
 }
 
-export function loadJarStorage(): JarStorage {
-  if (typeof window === "undefined") {
-    return { jars: [], completed: [] };
-  }
-
-  const storedValue = window.localStorage.getItem(JARS_STORAGE_KEY);
-
-  if (!storedValue) {
-    return { jars: [], completed: [] };
-  }
+function readRawJarStorage(): RawJarStorage {
+  const raw = typeof window === "undefined"
+    ? null
+    : window.localStorage.getItem(JARS_STORAGE_KEY);
 
   try {
-    const parsedValue = JSON.parse(storedValue);
-
-    return normalizeJarStorage(parsedValue);
+    return normalizeJarStorage(raw === null ? null : JSON.parse(raw));
   } catch {
     return { jars: [], completed: [] };
   }
+}
+
+function hasRenderableJarFields(value: unknown): value is Jar {
+  return (
+    hasReminderJarFields(value) &&
+    isRoutableJarId(value.id) &&
+    value.marbles.every(
+      (marble) =>
+        typeof marble === "string" ||
+        (marble !== null &&
+          typeof marble === "object" &&
+          typeof marble.date === "string" &&
+          typeof marble.at === "string"),
+    )
+  );
+}
+
+function partitionJars(rows: unknown[]) {
+  const valid: Jar[] = [];
+  const rejected: unknown[] = [];
+  for (const row of rows) {
+    if (hasRenderableJarFields(row)) {
+      valid.push(row);
+    } else {
+      rejected.push(row);
+    }
+  }
+  return { valid, rejected };
+}
+
+function decodeJarStorage() {
+  const raw = readRawJarStorage();
+  const active = partitionJars(raw.jars);
+  const completed = partitionJars(raw.completed);
+  return {
+    storage: { jars: active.valid, completed: completed.valid },
+    rejected: { jars: active.rejected, completed: completed.rejected },
+  };
+}
+
+export function loadJarStorage(): JarStorage {
+  return decodeJarStorage().storage;
 }
 
 function hasReminderJarFields(value: unknown): value is Jar {
@@ -115,22 +149,43 @@ export function loadCompletedJars(): Jar[] {
   return loadJarStorage().completed;
 }
 
-export function findJarById(id: string): Jar | undefined {
-  const storage = loadJarStorage();
+export type JarLookup =
+  | { status: "found"; jar: Jar; shelf: keyof JarStorage }
+  | { status: "unreadable" }
+  | { status: "missing" };
 
-  return (
-    storage.jars.find((jar) => jar.id === id) ??
-    storage.completed.find((jar) => jar.id === id)
-  );
+export function findJarById(id: string): JarLookup {
+  if (!id) return { status: "missing" };
+
+  const { storage, rejected } = decodeJarStorage();
+  const active = storage.jars.find((jar) => jar.id === id);
+  if (active) return { status: "found", jar: active, shelf: "jars" };
+
+  const completed = storage.completed.find((jar) => jar.id === id);
+  if (completed) return { status: "found", jar: completed, shelf: "completed" };
+
+  const hasId = (row: unknown) =>
+    row !== null && typeof row === "object" && "id" in row && row.id === id;
+  return rejected.jars.some(hasId) || rejected.completed.some(hasId)
+    ? { status: "unreadable" }
+    : { status: "missing" };
 }
 
-export function saveJarStorage(storage: JarStorage) {
-  window.localStorage.setItem(JARS_STORAGE_KEY, JSON.stringify(storage));
-}
-
-export function saveJars(jars: Jar[]) {
-  saveJarStorage({
-    ...loadJarStorage(),
-    jars,
-  });
+// Transform only the valid view. Rejected entries stay on their original
+// shelf, in relative order, and are never exposed to ordinary writers.
+export function updateJarStorage<T>(
+  transform: (current: JarStorage) => { storage?: JarStorage; result: T },
+): T {
+  const { storage, rejected } = decodeJarStorage();
+  const { storage: next, result } = transform(storage);
+  if (next) {
+    window.localStorage.setItem(
+      JARS_STORAGE_KEY,
+      JSON.stringify({
+        jars: [...next.jars, ...rejected.jars],
+        completed: [...next.completed, ...rejected.completed],
+      }),
+    );
+  }
+  return result;
 }

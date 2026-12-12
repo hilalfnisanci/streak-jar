@@ -7,7 +7,7 @@ import {
   setJarReminder,
   setReminderTime,
 } from "../../../lib/reminders";
-import { JARS_STORAGE_KEY, type Jar, saveJarStorage } from "../../../lib/storage";
+import { JARS_STORAGE_KEY, type Jar, type JarStorage } from "../../../lib/storage";
 import { ReminderScheduler } from "../reminder-scheduler";
 
 const today = "2026-11-23";
@@ -23,6 +23,10 @@ function jar(id: string, fields: Partial<Jar> = {}): Jar {
     createdAt: yesterday,
     ...fields,
   };
+}
+
+function seedJarStorage(storage: JarStorage) {
+  localStorage.setItem(JARS_STORAGE_KEY, JSON.stringify(storage));
 }
 
 function setTime(hour: number, minute = 0, day = 23) {
@@ -130,7 +134,7 @@ describe("ReminderScheduler", () => {
     expect(showNotification).not.toHaveBeenCalled();
 
     await act(async () => {
-      saveJarStorage({
+      seedJarStorage({
         jars: jars.map((current) =>
           current.id === "fresh" ? { ...current, marbles: [today] } : current,
         ),
@@ -157,7 +161,7 @@ describe("ReminderScheduler", () => {
     setTime(19, 20);
     const first = jar("first");
     const saved = jar("saved");
-    saveJarStorage({ jars: [first, saved], completed: [] });
+    seedJarStorage({ jars: [first, saved], completed: [] });
     seedReminders([first.id]);
 
     let rejectDisplay!: (error: Error) => void;
@@ -245,7 +249,7 @@ describe("ReminderScheduler", () => {
   it("does not claim or display when permission has been revoked by the deadline", async () => {
     setTime(19, 59);
     seedReminders(["due"]);
-    saveJarStorage({ jars: [jar("due")], completed: [] });
+    seedJarStorage({ jars: [jar("due")], completed: [] });
     render(<ReminderScheduler />);
 
     await act(async () => {

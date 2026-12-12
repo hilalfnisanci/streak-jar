@@ -16,7 +16,7 @@ function makeJar(overrides: Partial<Jar> = {}): Jar {
   };
 }
 
-function seed(storage: JarStorage) {
+function seed(storage: { jars: unknown[]; completed: unknown[] }) {
   localStorage.setItem(JARS_STORAGE_KEY, JSON.stringify(storage));
 }
 
@@ -131,13 +131,19 @@ describe("SettingsPage", () => {
   });
 
   it("lists validation errors and leaves storage untouched", async () => {
+    const rawBefore = localStorage.getItem(JARS_STORAGE_KEY);
     render(<SettingsPage />);
-    chooseBackup(backupOf({ jars: [makeJar({ id: "jar-c", target: 3 })], completed: [] }));
+    chooseBackup(backupOf({
+      jars: [makeJar({ name: "Conflicting version" })],
+      completed: [makeJar({ id: "\uD800", completedAt: "2026-11-03T12:00:00.000Z" })],
+    }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "data.jars[0].target: must be a whole number from 5 to 365",
+      "data.completed[0].id: must be a non-empty string that can be used in a jar link",
     );
-    expect(readStorage()).toEqual(local);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Data actions" })).toBeEmptyDOMElement();
+    expect(localStorage.getItem(JARS_STORAGE_KEY)).toBe(rawBefore);
   });
 
   it("merges the chosen versions into the latest storage", async () => {
@@ -159,7 +165,8 @@ describe("SettingsPage", () => {
 
     // Another tab adds a jar after the file was chosen.
     const otherTabJar = makeJar({ id: "jar-other", name: "Water" });
-    seed({ ...local, jars: [...local.jars, otherTabJar] });
+    const rejected = { ...makeJar({ id: "jar-new" }), marbles: null };
+    seed({ jars: [...local.jars, otherTabJar], completed: [rejected] });
     // Another tab just set a reminder on the jar about to be replaced.
     localStorage.setItem(REMINDERS_STORAGE_KEY, JSON.stringify(reminderPreferences));
 
@@ -176,6 +183,7 @@ describe("SettingsPage", () => {
       ["jar-other", "Water", 1],
       ["jar-new", "Stretching", 1],
     ]);
+    expect(readStorage().completed).toEqual([rejected]);
     expect(screen.getByRole("status", { name: "Data actions" })).toHaveTextContent(
       "Imported 1 jar, replaced 1, kept 1 of yours.",
     );

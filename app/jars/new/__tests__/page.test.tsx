@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 
 import { REMINDERS_STORAGE_KEY } from "../../../../lib/reminders";
-import { JARS_STORAGE_KEY, loadJarStorage, saveJarStorage } from "../../../../lib/storage";
+import { JARS_STORAGE_KEY, loadJarStorage } from "../../../../lib/storage";
 import Home from "../../../page";
 import NewJarPage from "../page";
 
@@ -105,10 +105,10 @@ describe("NewJarPage", () => {
 
     unmount();
     const { jars } = loadJarStorage();
-    saveJarStorage({
+    localStorage.setItem(JARS_STORAGE_KEY, JSON.stringify({
       jars: [],
       completed: [{ ...jars[0], completedAt: new Date().toISOString() }],
-    });
+    }));
     push.mockClear();
     randomUUID.mockReturnValue("jar-2");
     render(<NewJarPage />);
