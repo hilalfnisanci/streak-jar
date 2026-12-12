@@ -22,7 +22,9 @@ storage recovery and the existing unparseable-payload fallback out of scope.
   `{ jars, completed }` envelope, but trusts their members. A malformed member
   can break `findJarById` before it finds a valid sibling; a matched jar with
   `marbles: null` reaches `app/jar/page.tsx` and crashes on `.length` after
-  hydration. The dashboard's cards and recap also consume these records.
+  hydration. The dashboard's cards and recap also consume these records;
+  a lone surrogate in an otherwise valid ID makes the card's
+  `encodeURIComponent` call throw, preventing valid siblings from rendering.
 - Simply filtering `loadJarStorage()` would turn the next add, completion,
   create, or import into an accidental deletion: each operation writes back
   whole jar lists derived from that read. Settings export and recap need
@@ -36,10 +38,14 @@ storage recovery and the existing unparseable-payload fallback out of scope.
 1. **Validate at the local-storage boundary.** Decode each of the active and
    completed lists independently, including a legacy bare array as active.
    Partition records into renderable jars and opaque rejected values. Accept
-   a record with a nonempty string ID, string name/color/creation date, finite
-   positive numeric target, optional string completion date, and a marble
-   array containing only legacy strings or non-null objects with string
-   `date` and `at`. Check shape, not the strict versioned file-import rules:
+   a record with a nonempty string ID that round-trips unchanged through
+   `encodeURIComponent` in the Home link and `URLSearchParams.get("id")` in
+   detail. Treat an encoding error (e.g. a lone UTF-16 surrogate) or a changed
+   ID as a rejected record; don't repair the ID. Require string
+   name/color/creation date, finite positive numeric target, optional string
+   completion date, and a marble array containing only legacy strings or
+   non-null objects with string `date` and `at`. Check shape, not the strict
+   versioned file-import rules:
    older color strings fall back in the UI, and historically tolerated marble
    strings still count toward fill while streak code ignores invalid dates.
    Don't trim, synthesize, or coerce stored progress. Do not change
@@ -66,9 +72,15 @@ storage recovery and the existing unparseable-payload fallback out of scope.
    normalize a legacy envelope as before. Replace all production read/replace
    paths: add and complete (keep or pour) in `app/jar/page.tsx`, create
    (including the `saveJars` path) in `app/jars/new/page.tsx`, and import
-   apply in `app/settings/page.tsx`. Use the latest valid record for detail
-   edits and don't recreate a target that disappeared or became unreadable
-   after render. Derive creation's first-jar decision and import's summary
+   apply in `app/settings/page.tsx`. For each detail mutation, check eligibility
+   inside the write callback against the latest snapshot, not rendered state.
+   Both actions require a valid jar on the active shelf that is not already
+   completed. Add also requires `marbles.length < target` and no marble for
+   the local date at click time; completing (keep or pour) requires
+   `marbles.length >= target`. Apply an eligible change to that same fresh
+   record. If the action is stale, skip `setItem` entirely, refresh detail from
+   the latest lookup, and clear any stale celebration. Never recreate a missing
+   or unreadable jar. Derive creation's first-jar decision and import's summary
    from the same snapshot used by each write. Preserve current conflict
    choices among valid records. If an import supplies a valid jar with an ID
    held only by a rejected row, it becomes the single visible match; the
@@ -84,10 +96,18 @@ storage recovery and the existing unparseable-payload fallback out of scope.
   the same snapshot and add a marble; verify the valid progress changes and
   the rejected records survive unchanged. The existing missing-ID test can
   use a corrupt sibling to prove it still gets the 404.
-- Extend Home's existing card scenario with a rejected record in the legacy
-  array to prove only that record is skipped; keep the valid progress/streak
-  assertions. Use the existing completed-shelf fixture to exercise a
-  rejected completed row without adding a separate page mount.
+- Extend Home's existing card scenario with an otherwise valid record whose
+  ID is a lone surrogate (e.g. `"\uD800"`) in the legacy array. Assert that
+  its card is omitted and valid sibling links still render; keep the existing
+  progress/streak assertions. Use the existing completed-shelf fixture to
+  exercise a rejected completed row without adding a separate page mount.
+- Add one detail regression for the stale Add action. Existing coverage
+  checks a marble present before render, not one added afterward. Render an
+  eligible jar at a fixed local time; then write today's marble directly to
+  storage to simulate another tab, without reloading the detail. Click the
+  still-enabled Add button and assert no write, the other tab's marble
+  remains exactly once with its original timestamp, and the control now
+  shows the day as done.
 - Extend the existing Settings import re-read scenario with a rejected
   record in the completed list. After confirmation, verify it survives
   alongside the valid jar written between file selection and confirmation.
