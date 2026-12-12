@@ -471,35 +471,47 @@ describe("JarDetailPage", () => {
     expect(storedJar).not.toHaveProperty("completedAt");
   });
 
-  it("keeps delete confirmation focused through a pending celebration and cancels without writing", () => {
-    seedStorage([deletionTarget]);
-    render(<JarDetailPage />);
+  it.each(["pending", "queued"] as const)(
+    "keeps delete confirmation focused with a %s celebration and cancels without writing",
+    (celebration) => {
+      seedStorage([deletionTarget]);
+      render(<JarDetailPage />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Add today's marble" }));
-    const before = localStorage.getItem(JARS_STORAGE_KEY);
-    const deleteButton = screen.getByRole("button", { name: "Delete jar" });
-    fireEvent.click(deleteButton);
-    const prompt = screen.getByRole("region", { name: "Delete this jar?" });
-    const cancelButton = within(prompt).getByRole("button", { name: "Cancel" });
-    const finishButton = screen.getByRole("button", { name: "Finish this jar" });
-    expect(cancelButton).toHaveFocus();
-    expect(finishButton).toBeDisabled();
+      fireEvent.click(screen.getByRole("button", { name: "Add today's marble" }));
+      const before = localStorage.getItem(JARS_STORAGE_KEY);
+      const deleteButton = screen.getByRole("button", { name: "Delete jar" });
+      act(() => {
+        if (celebration === "queued") {
+          // Run the timer, but click Delete before React commits its update.
+          vi.advanceTimersByTime(650);
+        }
+        fireEvent.click(deleteButton);
+      });
 
-    fireEvent.click(finishButton);
-    advanceToCelebration();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      const prompt = screen.getByRole("region", { name: "Delete this jar?" });
+      const cancelButton = within(prompt).getByRole("button", { name: "Cancel" });
+      const finishButton = screen.getByRole("button", { name: "Finish this jar" });
+      expect(cancelButton).toHaveFocus();
+      expect(finishButton).toBeDisabled();
 
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(cancelButton).toHaveFocus();
-    fireEvent.click(cancelButton);
-    expect(prompt).not.toBeInTheDocument();
-    expect(deleteButton).toHaveFocus();
-    expect(localStorage.getItem(JARS_STORAGE_KEY)).toBe(before);
-    expect(replace).not.toHaveBeenCalled();
+      fireEvent.click(finishButton);
+      advanceToCelebration();
 
-    expect(finishButton).toBeEnabled();
-    fireEvent.click(finishButton);
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
-  });
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(cancelButton).toHaveFocus();
+      fireEvent.click(cancelButton);
+      expect(prompt).not.toBeInTheDocument();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(deleteButton).toHaveFocus();
+      expect(localStorage.getItem(JARS_STORAGE_KEY)).toBe(before);
+      expect(replace).not.toHaveBeenCalled();
+
+      expect(finishButton).toBeEnabled();
+      fireEvent.click(finishButton);
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+    },
+  );
 
   it.each(["active", "trophy shelf"] as const)(
     "persists deletion from %s storage before routing home",

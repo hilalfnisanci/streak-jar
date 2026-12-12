@@ -118,8 +118,9 @@ export default function JarDetailPage() {
   const [jarId, setJarId] = useState("");
   const [jar, setJar] = useState<Jar | null>(null);
   const [hasLoaded, setHasLoaded] = useState(false);
-  const [isCelebrating, setIsCelebrating] = useState(false);
-  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+  const [activePanel, setActivePanel] = useState<"celebration" | "delete" | null>(null);
+  const isCelebrating = activePanel === "celebration";
+  const isConfirmingDelete = activePanel === "delete";
   const [deleteError, setDeleteError] = useState("");
   const [shouldFocusReminder, setShouldFocusReminder] = useState(false);
   const celebrationTimerRef = useRef<number | null>(null);
@@ -217,6 +218,10 @@ export default function JarDetailPage() {
     Number.isInteger(streakCount) &&
     streakCount >= 3;
 
+  const openCelebration = () => {
+    setActivePanel((panel) => panel ?? "celebration");
+  };
+
   const handleAddToday = () => {
     if (!jar || isConfirmingDelete) {
       return;
@@ -267,7 +272,7 @@ export default function JarDetailPage() {
 
     if (justCompleted) {
       celebrationTimerRef.current = window.setTimeout(() => {
-        setIsCelebrating(true);
+        openCelebration();
         celebrationTimerRef.current = null;
       }, CELEBRATION_DELAY_MS);
     }
@@ -284,7 +289,7 @@ export default function JarDetailPage() {
       storage.completed.find((candidate) => candidate.id === jar.id);
     if (!currentJar) {
       setJar(null);
-      setIsCelebrating(false);
+      setActivePanel(null);
       return;
     }
 
@@ -318,7 +323,7 @@ export default function JarDetailPage() {
       completed: completedJars,
     });
     setJar(completedJar);
-    setIsCelebrating(false);
+    setActivePanel(null);
   };
 
   const openDeleteConfirmation = () => {
@@ -330,11 +335,12 @@ export default function JarDetailPage() {
       window.clearTimeout(celebrationTimerRef.current);
       celebrationTimerRef.current = null;
     }
-    setIsConfirmingDelete(true);
+    // Replace any celebration update the timer queued before this click.
+    setActivePanel("delete");
   };
 
   const cancelDelete = () => {
-    setIsConfirmingDelete(false);
+    setActivePanel(null);
     setDeleteError("");
     deleteButtonRef.current?.focus();
   };
@@ -350,7 +356,7 @@ export default function JarDetailPage() {
       setDeleteError("Could not delete this jar on this device. Please try again.");
       return;
     }
-    setIsConfirmingDelete(false);
+    setActivePanel(null);
     setJar(null);
     router.replace("/");
   };
@@ -436,9 +442,7 @@ export default function JarDetailPage() {
               <Button
                 className="mt-5"
                 disabled={isConfirmingDelete}
-                onClick={() => {
-                  if (!isConfirmingDelete) setIsCelebrating(true);
-                }}
+                onClick={openCelebration}
               >
                 Finish this jar
               </Button>
@@ -505,7 +509,7 @@ export default function JarDetailPage() {
       <HistoryGrid marbleDates={marbleDates} today={today} color={jar.color} />
       <CelebrationModal
         jarName={jar.name}
-        onClose={() => setIsCelebrating(false)}
+        onClose={() => setActivePanel(null)}
         onKeepOnDisplay={() => completeJar("display")}
         onPourIntoTrophyShelf={() => completeJar("trophy")}
         open={isCelebrating}
