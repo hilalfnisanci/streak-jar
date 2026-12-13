@@ -187,6 +187,17 @@ export default function Home() {
           ) : null}
         </section>
       )}
+      <footer className="px-5 pb-6 text-center text-sm text-ink">
+        <a
+          className="underline"
+          href="https://github.com/hilalfnisanci/Compliment-Mirror"
+          lang="tr"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Compliment Mirror&apos;ı da dene
+        </a>
+      </footer>
     </>
   );
 }

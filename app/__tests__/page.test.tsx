@@ -21,6 +21,19 @@ describe("Home", () => {
     vi.useRealTimers();
   });
 
+  it("links to the Compliment Mirror repository in a new tab", () => {
+    render(<Home />);
+
+    const link = screen.getByRole("link", {
+      name: "Compliment Mirror'ı da dene",
+    });
+    expect(link).toHaveAttribute(
+      "href",
+      "https://github.com/hilalfnisanci/Compliment-Mirror",
+    );
+    expect(link).toHaveAttribute("target", "_blank");
+  });
+
   it("shows the streak through today at local 01:00", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 5, 10, 1));
