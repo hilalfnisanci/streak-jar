@@ -72,3 +72,18 @@ export function computeStreak(marbles: Marble[]): number {
 
   return normalizeStreakCount(streak);
 }
+
+export function computeLongestStreak(marbles: readonly Marble[]): number {
+  const dates = [...getMarbleDateSet(marbles)].sort();
+  let longest = 0;
+  let run = 0;
+  let previousDate: string | undefined;
+
+  for (const date of dates) {
+    run = previousDate && shiftDateKey(previousDate, 1) === date ? run + 1 : 1;
+    longest = Math.max(longest, run);
+    previousDate = date;
+  }
+
+  return longest;
+}

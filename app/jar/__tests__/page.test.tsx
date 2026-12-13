@@ -233,6 +233,7 @@ describe("JarDetailPage", () => {
       ]);
 
       const view = render(<JarDetailPage />);
+      expect(screen.getByText("Longest streak: 0 days")).toBeInTheDocument();
       expect(
         screen.getByRole("img", { name: "2026-06-09: not added yet" }),
       ).toBeInTheDocument();
@@ -241,6 +242,7 @@ describe("JarDetailPage", () => {
       expect(getStoredStorage().jars[0].marbles).toEqual([
         { date: "2026-06-09", at: addedAt.toISOString() },
       ]);
+      expect(screen.getByText("Longest streak: 1 day")).toBeInTheDocument();
       expect(
         screen.getByRole("img", { name: "2026-06-09: marble added" }),
       ).toBeInTheDocument();
@@ -287,11 +289,13 @@ describe("JarDetailPage", () => {
     expect(jarVisual.nextElementSibling).toBe(
       screen.getByText("Total saved days: 3"),
     );
+    expect(screen.getByText("Longest streak: 2 days")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Add today's marble" }));
 
     expect(screen.getByText("Total saved days: 4")).toBeInTheDocument();
     expect(screen.getByText("3 days in a row 🔥")).toBeInTheDocument();
+    expect(screen.getByText("Longest streak: 3 days")).toBeInTheDocument();
     expect(getStoredStorage().jars[0].marbles).toHaveLength(5);
   });
 
@@ -596,20 +600,25 @@ describe("JarDetailPage", () => {
   });
 
   it("loads poured completed jars from the trophy shelf", () => {
+    vi.setSystemTime(new Date(2026, 5, 9, 12));
     seedStorage(
       [],
       [
         {
           id: "jar-1",
           name: "Daily reading",
-          target: 3,
+          target: 7,
           color: "mint",
           marbles: [
+            "2026-05-20",
+            "2026-05-21",
+            "2026-05-22",
+            "2026-05-23",
             { date: "2026-06-07", at: "2026-06-07T12:00:00.000Z" },
             { date: "2026-06-08", at: "2026-06-08T12:00:00.000Z" },
             { date: "2026-06-09", at: "2026-06-09T12:00:00.000Z" },
           ],
-          createdAt: "2026-06-01T12:00:00.000Z",
+          createdAt: "2026-05-20T12:00:00.000Z",
           completedAt: "2026-06-09T12:00:00.000Z",
         },
       ],
@@ -622,6 +631,9 @@ describe("JarDetailPage", () => {
       screen.getByRole("heading", { name: "Daily reading" }),
     ).toBeInTheDocument();
     expect(screen.getByText("✓ Complete")).toBeInTheDocument();
+    expect(screen.getByText("3 days in a row 🔥").nextElementSibling).toBe(
+      screen.getByText("Longest streak: 4 days"),
+    );
   });
 
   it("keeps legacy jars without completedAt in the in-progress flow", () => {
