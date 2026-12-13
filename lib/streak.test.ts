@@ -1,4 +1,4 @@
-import { computeStreak, isValidDateKey, type Marble } from "./streak";
+import { computeLongestStreak, computeStreak, isValidDateKey, type Marble } from "./streak";
 
 describe("computeStreak", () => {
   beforeEach(() => {
@@ -125,5 +125,30 @@ describe("computeStreak", () => {
 
   it("returns 0 for marbles only from old dates", () => {
     expect(computeStreak(["2026-05-01", "2026-05-02"])).toBe(0);
+  });
+});
+
+describe("computeLongestStreak", () => {
+  it("returns 0 for an empty jar", () => {
+    expect(computeLongestStreak([])).toBe(0);
+  });
+
+  it("returns 1 for a single saved day", () => {
+    expect(computeLongestStreak(["2025-05-01"])).toBe(1);
+  });
+
+  it("finds the longer historical run across a month boundary", () => {
+    expect(
+      computeLongestStreak([
+        "2025-03-02",
+        "2025-04-02",
+        "2025-02-27",
+        "2025-03-01",
+        "2025-02-29",
+        { date: "2025-02-28", at: "2025-03-01T01:00:00.000Z" },
+        "2025-04-01",
+        "2025-03-01",
+      ]),
+    ).toBe(4);
   });
 });

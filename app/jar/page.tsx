@@ -16,7 +16,7 @@ import {
   loadJarStorage,
   saveJarStorage,
 } from "../../lib/storage";
-import { computeStreak, getMarbleDateSet } from "../../lib/streak";
+import { computeLongestStreak, computeStreak, getMarbleDateSet } from "../../lib/streak";
 import { DailyReminder } from "./daily-reminder";
 
 const CELEBRATION_DELAY_MS = 650;
@@ -301,6 +301,7 @@ export default function JarDetailPage() {
   const fillPercent = getJarFillPercent(jar.marbles.length, jar.target);
   const isCompleted = Boolean(jar.completedAt);
   const isFull = jar.marbles.length >= jar.target;
+  const longestStreak = computeLongestStreak(jar.marbles);
 
   return (
     <section className="mx-auto min-h-[calc(100vh-88px)] w-full max-w-6xl px-5 pb-16 pt-6">
@@ -347,6 +348,9 @@ export default function JarDetailPage() {
               {streakCount} days in a row 🔥
             </Badge>
           ) : null}
+          <p className="mt-2 text-sm font-medium text-soft-ink">
+            Longest streak: {longestStreak} {longestStreak === 1 ? "day" : "days"}
+          </p>
           <p className="mt-5 text-xl font-semibold text-ink">
             {jar.marbles.length} / {jar.target} marbles
           </p>
