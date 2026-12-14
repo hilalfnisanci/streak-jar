@@ -37,3 +37,4 @@ After installing project dependencies, run `pnpm test:e2e` to install Chromium, 
 Streak Jar helps you build habits one marble at a time.
 Contributions welcome: open an issue first.
 Questions? Open an issue.
+See the commit history for changes.
