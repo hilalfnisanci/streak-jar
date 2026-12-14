@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 
 import { getLocalDateKey } from "../../lib/local-date";
 import { JARS_STORAGE_KEY } from "../../lib/storage";
+import { version } from "../../package.json";
 import Home from "../page";
 
 function getDateKey(offsetDays: number) {
@@ -21,7 +22,7 @@ describe("Home", () => {
     vi.useRealTimers();
   });
 
-  it("links to the Compliment Mirror repository in a new tab", () => {
+  it("shows the app version in the footer and links to Compliment Mirror in a new tab", () => {
     render(<Home />);
 
     const link = screen.getByRole("link", {
@@ -32,6 +33,7 @@ describe("Home", () => {
       "https://github.com/hilalfnisanci/Compliment-Mirror",
     );
     expect(link).toHaveAttribute("target", "_blank");
+    expect(screen.getByText(`v${version}`, { selector: "footer *" })).toBeVisible();
   });
 
   it("shows the streak through today at local 01:00", () => {
