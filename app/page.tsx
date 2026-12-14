@@ -16,6 +16,7 @@ import { getLocalDateKey } from "../lib/local-date";
 import { useReminderPermission, useReminderSettings } from "../lib/reminders";
 import { type Jar, loadCompletedJars, loadJars } from "../lib/storage";
 import { computeStreak } from "../lib/streak";
+import { version } from "../package.json";
 
 function EmptyState() {
   return (
@@ -197,6 +198,7 @@ export default function Home() {
         >
           Compliment Mirror&apos;ı da dene
         </a>
+        <p className="mt-1 text-xs text-soft-ink">v{version}</p>
       </footer>
     </>
   );
