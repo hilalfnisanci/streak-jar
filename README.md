@@ -39,3 +39,9 @@ Contributions welcome: open an issue first.
 Questions? Open an issue.
 See the commit history for changes.
 Built with care.
+
+## FAQ
+
+**Where is my streak data stored?** Your streak data is stored in your browser’s `localStorage`.
+
+**Can I reset a jar?** Not yet; Streak Jar doesn’t have a reset action.
