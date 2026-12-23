@@ -48,3 +48,5 @@ Built with care.
 
 ## Test notu
 Bu satır chat çok-repo testi için eklendi (23 Aralık).
+
+## Test notu (merge sonrası)
