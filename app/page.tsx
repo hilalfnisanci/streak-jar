@@ -15,8 +15,15 @@ import {
 import { getLocalDateKey } from "../lib/local-date";
 import { useReminderPermission, useReminderSettings } from "../lib/reminders";
 import { type Jar, loadCompletedJars, loadJars } from "../lib/storage";
-import { computeStreak } from "../lib/streak";
+import { computeStreak, getMarbleDateSet } from "../lib/streak";
 import { version } from "../package.json";
+
+const lastMarkedDateFormatter = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC",
+});
 
 function EmptyState() {
   return (
@@ -48,12 +55,23 @@ function EmptyState() {
 
 function JarCard({ jar, reminderTime }: { jar: Jar; reminderTime?: string }) {
   const reminderHintId = useId();
+  const lastMarkedId = useId();
   const colorStyles = getJarColor(jar.color);
   const streakCount = computeStreak(jar.marbles);
+  let lastMarkedDay = "";
+
+  for (const day of getMarbleDateSet(jar.marbles)) {
+    if (day > lastMarkedDay) lastMarkedDay = day;
+  }
+
+  const descriptionIds = [
+    reminderTime ? reminderHintId : "",
+    lastMarkedDay ? lastMarkedId : "",
+  ].filter(Boolean).join(" ");
 
   return (
     <Link
-      aria-describedby={reminderTime ? reminderHintId : undefined}
+      aria-describedby={descriptionIds || undefined}
       aria-label={`Open ${jar.name}`}
       className={cardClasses(
         cn(
@@ -82,6 +100,14 @@ function JarCard({ jar, reminderTime }: { jar: Jar; reminderTime?: string }) {
       <p className="mt-2 text-sm font-semibold text-soft-ink">
         {jar.marbles.length} / {jar.target}
       </p>
+      {lastMarkedDay ? (
+        <p className="mt-1 text-xs font-medium text-soft-ink" id={lastMarkedId}>
+          Last marked:{" "}
+          <time dateTime={lastMarkedDay}>
+            {lastMarkedDateFormatter.format(new Date(`${lastMarkedDay}T00:00:00Z`))}
+          </time>
+        </p>
+      ) : null}
       {reminderTime ? (
         <p className="mt-2 text-xs font-medium text-soft-ink" id={reminderHintId}>
           <span aria-hidden="true">🔔 {reminderTime}</span>

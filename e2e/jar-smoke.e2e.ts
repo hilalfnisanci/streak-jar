@@ -21,6 +21,7 @@ test("creates a jar, adds one marble for today, and keeps it on reload", async (
 
   const card = page.getByRole("link", { name: `Open ${name}`, exact: true });
   await expect(card.getByRole("heading", { name, exact: true })).toBeVisible();
+  await expect(card.getByText(/^Last marked:/)).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Trophy Shelf" })).toHaveCount(0);
   await card.click();
 
@@ -77,6 +78,7 @@ test.describe("a jar one marble away from its target", () => {
     await page.goto("./");
 
     const card = page.getByRole("link", { name: `Open ${name}`, exact: true });
+    await expect(card.getByText("Nov 23, 2026", { exact: true })).toBeVisible();
     await card.click();
     await expect(page.getByText("4 / 5 marbles", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Add today's marble" }).click();
@@ -93,6 +95,7 @@ test.describe("a jar one marble away from its target", () => {
     // The shelf section has a visible heading but is not a named ARIA region.
     const shelf = page.getByRole("heading", { name: "Trophy Shelf", exact: true }).locator("..");
     await expect(shelf.locator(card)).toContainText("5 / 5");
+    await expect(shelf.locator(card).getByText("Nov 24, 2026", { exact: true })).toBeVisible();
     await expect(card).toHaveCount(1);
   });
 });

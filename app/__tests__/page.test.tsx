@@ -36,7 +36,7 @@ describe("Home", () => {
     expect(screen.getByText(`v${version}`, { selector: "footer *" })).toBeVisible();
   });
 
-  it("shows the streak through today at local 01:00", () => {
+  it("shows today's streak and last marked day at local 01:00, ignoring invalid days", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 5, 10, 1));
     localStorage.setItem(
@@ -47,7 +47,13 @@ describe("Home", () => {
           name: "Daily reading",
           target: 30,
           color: "mint",
-          marbles: ["2026-06-08", "2026-06-09", "2026-06-10"],
+          marbles: [
+            "2026-06-08",
+            { date: "2026-06-10", at: "2026-06-09T22:00:00.000Z" },
+            "2026-06-09",
+            "2026-11-31",
+            "not a date",
+          ],
           createdAt: "2026-06-01T12:00:00.000Z",
         },
       ]),
@@ -56,6 +62,8 @@ describe("Home", () => {
     render(<Home />);
 
     expect(screen.getByLabelText("3 day streak")).toHaveTextContent("🔥3");
+    expect(screen.getByRole("link", { name: "Open Daily reading" }))
+      .toHaveAccessibleDescription("Last marked: Jun 10, 2026");
   });
 
   it("renders the empty state when there are no jars", () => {
@@ -265,7 +273,10 @@ describe("Home", () => {
             name: "Morning walk",
             target: 2,
             color: "coral",
-            marbles: Array.from({ length: 2 }, (_, index) => `w-${index}`),
+            marbles: [
+              "2026-06-09",
+              { date: "2026-06-08", at: "2026-06-08T12:00:00.000Z" },
+            ],
             createdAt: "2026-06-01T12:00:00.000Z",
             completedAt: "2026-06-09T12:00:00.000Z",
           },
@@ -281,10 +292,12 @@ describe("Home", () => {
     expect(
       screen.getByRole("heading", { name: "Trophy Shelf" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open Daily reading" }))
-      .toHaveAttribute("href", "/jar?id=jar-1");
-    expect(screen.getByRole("link", { name: "Open Morning walk" }))
-      .toHaveAttribute("href", "/jar?id=jar-2");
+    const keptCard = screen.getByRole("link", { name: "Open Daily reading" });
+    const trophyCard = screen.getByRole("link", { name: "Open Morning walk" });
+    expect(keptCard).toHaveAttribute("href", "/jar?id=jar-1");
+    expect(trophyCard).toHaveAttribute("href", "/jar?id=jar-2");
+    expect(within(keptCard).queryByText(/^Last marked:/)).not.toBeInTheDocument();
+    expect(trophyCard).toHaveAccessibleDescription("Last marked: Jun 9, 2026");
     expect(screen.getAllByText("✓ Complete")).toHaveLength(2);
   });
 });
