@@ -45,3 +45,6 @@ Built with care.
 **Where is my streak data stored?** Your streak data is stored in your browser’s `localStorage`.
 
 **Can I reset a jar?** Not yet; Streak Jar doesn’t have a reset action.
+
+## Test notu
+Bu satır chat çok-repo testi için eklendi (23 Aralık).
