@@ -10,7 +10,9 @@ import { cn } from "../../lib/cn";
 import { getJarColor } from "../../lib/jar-colors";
 import { getLocalDateKey } from "../../lib/local-date";
 import {
-  findJarById,
+  findJarRecord,
+  hasJarId,
+  isReadableJar,
   type Jar,
   type MarbleEntry,
   loadJarStorage,
@@ -60,6 +62,30 @@ function NotFoundState() {
       </Link>
     </section>
   );
+}
+
+function UnreadableState() {
+  return (
+    <section
+      className="mx-auto flex min-h-[calc(100vh-88px)] w-full max-w-3xl flex-col items-center justify-center px-5 pb-16 text-center"
+      role="alert"
+    >
+      <h1 className="font-heading text-4xl font-semibold leading-tight text-ink">
+        This jar couldn&apos;t be read
+      </h1>
+      <p className="mt-4 max-w-md text-base leading-7 text-soft-ink">
+        Its saved data is damaged, so it can&apos;t be shown. Your other jars are not affected.
+      </p>
+      <Link className={cn("mt-8", buttonClasses())} href="/">
+        Back to jars
+      </Link>
+    </section>
+  );
+}
+
+// Even a damaged record with a matching ID must be left untouched.
+function matchesReadableJar(value: unknown, id: string): boolean {
+  return hasJarId(value, id) && isReadableJar(value);
 }
 
 function HistoryGrid({
@@ -114,6 +140,7 @@ function HistoryGrid({
 export default function JarDetailPage() {
   const [jarId, setJarId] = useState("");
   const [jar, setJar] = useState<Jar | null>(null);
+  const [isUnreadable, setIsUnreadable] = useState(false);
   const [hasLoaded, setHasLoaded] = useState(false);
   const [isCelebrating, setIsCelebrating] = useState(false);
   const [shouldFocusReminder, setShouldFocusReminder] = useState(false);
@@ -124,7 +151,11 @@ export default function JarDetailPage() {
 
   useEffect(() => {
     const currentJarId = readJarIdFromLocation();
-    const loadCurrentJar = () => setJar(findJarById(currentJarId) ?? null);
+    const loadCurrentJar = () => {
+      const record = findJarRecord(currentJarId);
+      setJar(record.status === "found" ? record.jar : null);
+      setIsUnreadable(record.status === "unreadable");
+    };
 
     setJarId(currentJarId);
     loadCurrentJar();
@@ -232,12 +263,13 @@ export default function JarDetailPage() {
       ...jar,
       marbles: updatedMarbles,
     };
-    const updatedJars = loadJarStorage().jars.map((candidateJar) =>
-      candidateJar.id === jar.id ? updatedJar : candidateJar,
+    const storage = loadJarStorage();
+    const updatedJars = storage.jars.map((candidateJar) =>
+      matchesReadableJar(candidateJar, jar.id) ? updatedJar : candidateJar,
     );
 
     saveJarStorage({
-      ...loadJarStorage(),
+      ...storage,
       jars: updatedJars,
     });
     setJar(updatedJar);
@@ -260,26 +292,23 @@ export default function JarDetailPage() {
       completedAt: jar.completedAt ?? new Date().toISOString(),
     };
     const storage = loadJarStorage();
+    const matchesJar = (candidateJar: unknown) => matchesReadableJar(candidateJar, jar.id);
     const activeJars =
       destination === "display"
         ? storage.jars.map((candidateJar) =>
-            candidateJar.id === jar.id ? completedJar : candidateJar,
+            matchesJar(candidateJar) ? completedJar : candidateJar,
           )
-        : storage.jars.filter((candidateJar) => candidateJar.id !== jar.id);
+        : storage.jars.filter((candidateJar) => !matchesJar(candidateJar));
     const nextActiveJars =
       destination === "display" &&
-      !activeJars.some((candidateJar) => candidateJar.id === jar.id)
+      !activeJars.some(matchesJar)
         ? [...activeJars, completedJar]
         : activeJars;
+    const otherCompletedJars = storage.completed.filter((candidateJar) => !matchesJar(candidateJar));
     const completedJars =
       destination === "trophy"
-        ? [
-            completedJar,
-            ...storage.completed.filter(
-              (candidateJar) => candidateJar.id !== jar.id,
-            ),
-          ]
-        : storage.completed.filter((candidateJar) => candidateJar.id !== jar.id);
+        ? [completedJar, ...otherCompletedJars]
+        : otherCompletedJars;
 
     saveJarStorage({
       jars: nextActiveJars,
@@ -291,6 +320,10 @@ export default function JarDetailPage() {
 
   if (!hasLoaded) {
     return null;
+  }
+
+  if (isUnreadable) {
+    return <UnreadableState />;
   }
 
   if (!jar || !jarId) {
