@@ -50,3 +50,4 @@ Built with care.
 Bu satır chat çok-repo testi için eklendi (23 Aralık).
 Sürüm denemesi notu (28 Aralık).
 Contributions are welcome through pull requests.
+Works in current versions of Chrome, Firefox and Safari.
