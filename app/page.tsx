@@ -125,6 +125,11 @@ export default function Home() {
   const toastJar = toastJarId && remindersOn.has(toastJarId)
     ? jars.find((jar) => jar.id === toastJarId)
     : undefined;
+  const jarTip = (
+    <p className="mt-4 text-sm text-soft-ink">
+      Tip: open a jar to add today&apos;s marble.
+    </p>
+  );
 
   return (
     <>
@@ -173,6 +178,7 @@ export default function Home() {
               ))}
             </div>
           ) : null}
+          {jars.length > 0 ? jarTip : null}
 
           {completedJars.length > 0 ? (
             <section className="mt-12 border-t border-line pt-8">
@@ -186,6 +192,7 @@ export default function Home() {
               </div>
             </section>
           ) : null}
+          {jars.length === 0 ? jarTip : null}
         </section>
       )}
       <footer className="px-5 pb-6 text-center text-sm text-ink">

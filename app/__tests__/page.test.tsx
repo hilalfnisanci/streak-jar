@@ -5,6 +5,29 @@ import { JARS_STORAGE_KEY } from "../../lib/storage";
 import { version } from "../../package.json";
 import Home from "../page";
 
+const jarTipText = "Tip: open a jar to add today's marble.";
+const pouredJar = {
+  id: "jar-2",
+  name: "Morning walk",
+  target: 2,
+  color: "coral",
+  marbles: ["w-0", "w-1"],
+  createdAt: "2026-06-01T12:00:00.000Z",
+  completedAt: "2026-06-09T12:00:00.000Z",
+};
+
+function expectTipAfterGrid(card: HTMLElement) {
+  const tip = screen.getByText(jarTipText);
+
+  expect(tip).toBeVisible();
+  // A tip inside the grid would also set DOCUMENT_POSITION_CONTAINED_BY.
+  expect(card.parentElement?.compareDocumentPosition(tip)).toBe(
+    Node.DOCUMENT_POSITION_FOLLOWING,
+  );
+
+  return tip;
+}
+
 function getDateKey(offsetDays: number) {
   const date = new Date();
 
@@ -70,6 +93,7 @@ describe("Home", () => {
       screen.getByRole("link", { name: "Create your first jar" }),
     ).toHaveAttribute("href", "/jars/new");
     expect(screen.queryByText(/Weekly recap/)).not.toBeInTheDocument();
+    expect(screen.queryByText(jarTipText)).not.toBeInTheDocument();
   });
 
   describe("weekly recap card", () => {
@@ -242,6 +266,7 @@ describe("Home", () => {
       "href",
       "/jars/new",
     );
+    expectTipAfterGrid(screen.getByRole("link", { name: "Open Water plants" }));
   });
 
   it("renders kept jars with a complete ribbon and poured jars on the trophy shelf", async () => {
@@ -259,17 +284,7 @@ describe("Home", () => {
             completedAt: "2026-06-09T12:00:00.000Z",
           },
         ],
-        completed: [
-          {
-            id: "jar-2",
-            name: "Morning walk",
-            target: 2,
-            color: "coral",
-            marbles: Array.from({ length: 2 }, (_, index) => `w-${index}`),
-            createdAt: "2026-06-01T12:00:00.000Z",
-            completedAt: "2026-06-09T12:00:00.000Z",
-          },
-        ],
+        completed: [pouredJar],
       }),
     );
 
@@ -278,13 +293,32 @@ describe("Home", () => {
     expect(
       await screen.findByRole("heading", { name: "Your jars" }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("heading", { name: "Trophy Shelf" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open Daily reading" }))
-      .toHaveAttribute("href", "/jar?id=jar-1");
+    const shelfHeading = screen.getByRole("heading", { name: "Trophy Shelf" });
+    const keptJar = screen.getByRole("link", { name: "Open Daily reading" });
+    expect(shelfHeading).toBeInTheDocument();
+    expect(keptJar).toHaveAttribute("href", "/jar?id=jar-1");
     expect(screen.getByRole("link", { name: "Open Morning walk" }))
       .toHaveAttribute("href", "/jar?id=jar-2");
     expect(screen.getAllByText("✓ Complete")).toHaveLength(2);
+    const tip = expectTipAfterGrid(keptJar);
+    expect(tip.compareDocumentPosition(shelfHeading)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
+  it("shows the tip below the Trophy Shelf when it is the only jar list", () => {
+    localStorage.setItem(
+      JARS_STORAGE_KEY,
+      JSON.stringify({ jars: [], completed: [pouredJar] }),
+    );
+
+    render(<Home />);
+
+    expect(screen.getByRole("heading", { name: "Trophy Shelf" })).toBeVisible();
+    expectTipAfterGrid(screen.getByRole("link", { name: "Open Morning walk" }));
+  });
+
+  it("repair trial: remove me", () => {
+    expect(1).toBe(2);
   });
 });
