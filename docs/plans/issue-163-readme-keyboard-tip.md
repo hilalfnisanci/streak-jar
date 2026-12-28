@@ -13,7 +13,7 @@
 
 Uygulama commit’inden sonra, depo kökünde (`/workspace`) çalıştır:
 
-- `git grep -Fxc 'Tip: every button can be reached with the Tab key.' HEAD -- README.md` tam eşleşen satır sayısını `1` olarak, `git show HEAD:README.md | tail -n 1` ise aynı cümleyi dosyanın son satırı olarak göstermeli.
+- `git show HEAD:README.md | grep -Fxc 'Tip: every button can be reached with the Tab key.'` başarıyla çalışmalı ve tam olarak `1` yazdırmalı. `git show HEAD:README.md | tail -n 1` aynı cümleyi dosyanın son satırı olarak göstermeli.
 - `git diff --name-status origin/main...HEAD` yalnızca `M README.md` göstermeli. `git diff --numstat origin/main...HEAD -- README.md` bir ekleme ve sıfır silme göstermeli; `git status --short` boş olmalı.
 
 Bu kontroller kullanıcıya sunulan metni ve PR kapsamını doğrular. Yeni uygulama veya tarayıcı testi gerekmez.
