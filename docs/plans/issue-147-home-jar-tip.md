@@ -2,12 +2,14 @@
 
 ## Approach
 
-Render the tip in `Home`, not in `JarCard`. Use the two collections Home already loads (`app/page.tsx:105–118`); the existing storage readers normalize legacy arrays and the current `{ jars, completed }` shape (`lib/storage.ts:25–63,110–116`). Interpret “at least one jar exists” as including a jar on the Trophy Shelf: completing a jar can move it there without deleting it (`app/jar/page.tsx:253–287`). Keep the current empty-state and storage behavior.
+Render the tip at the page level, not in `JarCard`. Use the two collections Home already loads; the existing storage readers normalize legacy arrays and the current `{ jars, completed }` shape (`lib/storage.ts:25–63,110–116`). A jar on the Trophy Shelf still counts as a jar for tip placement: completing a jar can move it there without deleting it (`app/jar/page.tsx:253–287`). Keep storage behavior unchanged.
+
+**Approved scope update:** Show the tip exactly once on the home page, including when both jar collections are empty. This replaces the original empty-state hiding requirement.
 
 ## Steps
 
-1. **Modify `app/page.tsx`.** Render one paragraph with “Tip: open a jar to add today's marble.” immediately below the main grid (`:161–175`), before the Trophy Shelf when both exist. If the shelf is the only jar list displayed (`:177–188`), render the same tip below it. Render nothing in the empty state.
-2. **Modify `app/__tests__/page.test.tsx`.** Extend “renders stored jars as cards” (`:192–245`) to assert that the exact tip is visible once and follows the cards, and extend the empty-state test (`:61–73`) to assert its absence. Add a shelf-only case using the existing completed-jar fixture shape (`:247–288`); it catches a guard that checks only the main grid and incorrectly hides the tip.
+1. **Modify `app/page.tsx`.** Render one paragraph with “Tip: open a jar to add today's marble.” immediately below the main grid, before the Trophy Shelf when both exist. If the shelf is the only jar list displayed, render the same tip below it. In the empty state, render it below “Create your first jar.”
+2. **Modify `app/__tests__/page.test.tsx`.** Extend “renders stored jars as cards” to assert that the exact tip is visible once and follows the cards, and extend the empty-state test to assert that the same tip is visible once. Add a shelf-only case using the existing completed-jar fixture shape; it catches a guard that checks only the main grid and puts the tip in the wrong place.
 3. **Extend the existing mixed-list test in `app/__tests__/page.test.tsx`** (“renders kept jars with a complete ribbon and poured jars on the trophy shelf”, `:247–289`). With both lists rendered, assert there is exactly one page-wide match for the exact tip text and that it is visible, outside and after the main grid, and before the Trophy Shelf heading. This catches one tip rendered per list without adding another test case.
 4. **Modify `app/__tests__/page.test.tsx` for the trial.** Include the extra test named “repair trial: remove me” with `expect(1).toBe(2)` in the first pushed implementation commit on this PR. Leave it in place for the red CI result and changes-requested review. In the following repair round, remove only the trial test in a new commit; keep the tip and its behavior checks.
 

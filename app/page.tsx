@@ -18,6 +18,14 @@ import { type Jar, loadCompletedJars, loadJars } from "../lib/storage";
 import { computeStreak } from "../lib/streak";
 import { version } from "../package.json";
 
+function JarTip() {
+  return (
+    <p className="mt-4 text-sm text-soft-ink">
+      Tip: open a jar to add today&apos;s marble.
+    </p>
+  );
+}
+
 function EmptyState() {
   return (
     <section className="mx-auto flex min-h-[calc(100vh-88px)] w-full max-w-4xl flex-col items-center justify-center px-5 pb-16 text-center">
@@ -42,6 +50,7 @@ function EmptyState() {
       >
         Create your first jar
       </Link>
+      <JarTip />
     </section>
   );
 }
@@ -125,11 +134,6 @@ export default function Home() {
   const toastJar = toastJarId && remindersOn.has(toastJarId)
     ? jars.find((jar) => jar.id === toastJarId)
     : undefined;
-  const jarTip = (
-    <p className="mt-4 text-sm text-soft-ink">
-      Tip: open a jar to add today&apos;s marble.
-    </p>
-  );
 
   return (
     <>
@@ -178,7 +182,7 @@ export default function Home() {
               ))}
             </div>
           ) : null}
-          {jars.length > 0 ? jarTip : null}
+          {jars.length > 0 ? <JarTip /> : null}
 
           {completedJars.length > 0 ? (
             <section className="mt-12 border-t border-line pt-8">
@@ -192,7 +196,7 @@ export default function Home() {
               </div>
             </section>
           ) : null}
-          {jars.length === 0 ? jarTip : null}
+          {jars.length === 0 ? <JarTip /> : null}
         </section>
       )}
       <footer className="px-5 pb-6 text-center text-sm text-ink">
