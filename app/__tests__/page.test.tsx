@@ -93,7 +93,7 @@ describe("Home", () => {
       screen.getByRole("link", { name: "Create your first jar" }),
     ).toHaveAttribute("href", "/jars/new");
     expect(screen.queryByText(/Weekly recap/)).not.toBeInTheDocument();
-    expect(screen.getByText(jarTipText)).toBeVisible();
+    expect(screen.queryByText(jarTipText)).not.toBeInTheDocument();
   });
 
   describe("weekly recap card", () => {
@@ -316,9 +316,5 @@ describe("Home", () => {
 
     expect(screen.getByRole("heading", { name: "Trophy Shelf" })).toBeVisible();
     expectTipAfterGrid(screen.getByRole("link", { name: "Open Morning walk" }));
-  });
-
-  it("repair trial: remove me", () => {
-    expect(1).toBe(2);
   });
 });

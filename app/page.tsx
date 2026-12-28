@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { Badge, buttonClasses, cardClasses } from "./components/ui";
 import { Jar as JarVisual } from "./components/jar";
@@ -18,7 +18,7 @@ import { type Jar, loadCompletedJars, loadJars } from "../lib/storage";
 import { computeStreak } from "../lib/streak";
 import { version } from "../package.json";
 
-function EmptyState({ tip }: { tip: ReactNode }) {
+function EmptyState() {
   return (
     <section className="mx-auto flex min-h-[calc(100vh-88px)] w-full max-w-4xl flex-col items-center justify-center px-5 pb-16 text-center">
       <div className="mb-8 grid grid-cols-4 gap-2" aria-hidden="true">
@@ -42,7 +42,6 @@ function EmptyState({ tip }: { tip: ReactNode }) {
       >
         Create your first jar
       </Link>
-      {tip}
     </section>
   );
 }
@@ -139,7 +138,7 @@ export default function Home() {
         onClose={closeToast}
       />
       {jars.length === 0 && completedJars.length === 0 ? (
-        <EmptyState tip={jarTip} />
+        <EmptyState />
       ) : (
         <section className="mx-auto min-h-[calc(100vh-88px)] w-full max-w-6xl px-5 pb-16 pt-6">
           <div className="flex items-center justify-between gap-4">

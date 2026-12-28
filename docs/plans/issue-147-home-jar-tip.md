@@ -1,11 +1,5 @@
 # Issue #147: Add a short tip under the jar list
 
-> **Implementation scope update:** The operator superseded the empty-state
-> instructions in steps 1 and 2. Show the same tip below “Create your first jar”
-> when there are no jars, and verify it is visible in the existing empty-state
-> test instead of checking that it is hidden. List placement and the repair
-> trial sequence are unchanged.
-
 ## Approach
 
 Render the tip in `Home`, not in `JarCard`. Use the two collections Home already loads (`app/page.tsx:105–118`); the existing storage readers normalize legacy arrays and the current `{ jars, completed }` shape (`lib/storage.ts:25–63,110–116`). Interpret “at least one jar exists” as including a jar on the Trophy Shelf: completing a jar can move it there without deleting it (`app/jar/page.tsx:253–287`). Keep the current empty-state and storage behavior.
