@@ -94,7 +94,7 @@ describe("Home", () => {
       JSON.stringify({ jars: [jar], completed: [] }),
     );
     const singular = render(<Home />);
-    expect(screen.getByText("1 jar")).toBeInTheDocument();
+    expect(screen.getByTestId("jar-count")).toHaveTextContent(/^1 jar$/);
     singular.unmount();
 
     localStorage.setItem(
@@ -102,12 +102,12 @@ describe("Home", () => {
       JSON.stringify({ jars: [jar, secondJar], completed: [shelfJar] }),
     );
     const plural = render(<Home />);
-    expect(screen.getByText("3 jars")).toBeInTheDocument();
+    expect(screen.getByTestId("jar-count")).toHaveTextContent(/^3 jars$/);
     plural.unmount();
 
     localStorage.clear();
     render(<Home />);
-    expect(screen.queryByText(/^\d+ jars?$/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId("jar-count")).not.toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: /^Your jars will appear here/ }),
     ).toBeInTheDocument();

@@ -155,7 +155,10 @@ export default function Home() {
               + New jar
             </Link>
           </div>
-          <p className="mt-2 text-sm font-semibold text-soft-ink">
+          <p
+            className="mt-2 text-sm font-semibold text-soft-ink"
+            data-testid="jar-count"
+          >
             {pluralize(jars.length + completedJars.length, "jar", "jars")}
           </p>
           <RecapEntryCard
