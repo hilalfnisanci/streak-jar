@@ -95,6 +95,10 @@ describe("Home", () => {
     );
     const singular = render(<Home />);
     expect(screen.getByTestId("jar-count")).toHaveTextContent(/^1 jar$/);
+    expect(screen.getByTestId("jar-count")).toHaveAttribute(
+      "aria-live",
+      "polite",
+    );
     singular.unmount();
 
     localStorage.setItem(

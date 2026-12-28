@@ -157,6 +157,7 @@ export default function Home() {
           </div>
           <p
             className="mt-2 text-sm font-semibold text-soft-ink"
+            aria-live="polite"
             data-testid="jar-count"
           >
             {pluralize(jars.length + completedJars.length, "jar", "jars")}
