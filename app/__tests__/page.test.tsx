@@ -93,7 +93,7 @@ describe("Home", () => {
       screen.getByRole("link", { name: "Create your first jar" }),
     ).toHaveAttribute("href", "/jars/new");
     expect(screen.queryByText(/Weekly recap/)).not.toBeInTheDocument();
-    expect(screen.queryByText(jarTipText)).not.toBeInTheDocument();
+    expect(screen.getByText(jarTipText)).toBeVisible();
   });
 
   describe("weekly recap card", () => {
