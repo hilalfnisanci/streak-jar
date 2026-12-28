@@ -72,6 +72,47 @@ describe("Home", () => {
     expect(screen.queryByText(/Weekly recap/)).not.toBeInTheDocument();
   });
 
+  it("shows the total number of jars, and no count when there are none", () => {
+    const jar = {
+      id: "jar-1",
+      name: "Daily reading",
+      target: 30,
+      color: "mint",
+      marbles: [],
+      createdAt: "2026-06-01T12:00:00.000Z",
+    };
+    const secondJar = { ...jar, id: "jar-2", name: "Morning walk" };
+    const shelfJar = {
+      ...jar,
+      id: "jar-3",
+      name: "Water plants",
+      completedAt: "2026-06-09T12:00:00.000Z",
+    };
+
+    localStorage.setItem(
+      JARS_STORAGE_KEY,
+      JSON.stringify({ jars: [jar], completed: [] }),
+    );
+    const singular = render(<Home />);
+    expect(screen.getByText("1 jar")).toBeInTheDocument();
+    singular.unmount();
+
+    localStorage.setItem(
+      JARS_STORAGE_KEY,
+      JSON.stringify({ jars: [jar, secondJar], completed: [shelfJar] }),
+    );
+    const plural = render(<Home />);
+    expect(screen.getByText("3 jars")).toBeInTheDocument();
+    plural.unmount();
+
+    localStorage.clear();
+    render(<Home />);
+    expect(screen.queryByText(/^\d+ jars?$/)).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: /^Your jars will appear here/ }),
+    ).toBeInTheDocument();
+  });
+
   describe("weekly recap card", () => {
     function seedJars(jars: object[], completed: object[] = []) {
       localStorage.setItem(JARS_STORAGE_KEY, JSON.stringify({ jars, completed }));
