@@ -16,6 +16,7 @@ import { getLocalDateKey } from "../lib/local-date";
 import { useReminderPermission, useReminderSettings } from "../lib/reminders";
 import { type Jar, loadCompletedJars, loadJars } from "../lib/storage";
 import { computeStreak } from "../lib/streak";
+import { pluralize } from "../lib/week";
 import { version } from "../package.json";
 
 function EmptyState() {
@@ -154,6 +155,13 @@ export default function Home() {
               + New jar
             </Link>
           </div>
+          <p
+            className="mt-2 text-sm font-semibold text-soft-ink"
+            aria-live="polite"
+            data-testid="jar-count"
+          >
+            {pluralize(jars.length + completedJars.length, "jar", "jars")}
+          </p>
           <RecapEntryCard
             storage={{ jars, completed: completedJars }}
             today={getLocalDateKey(new Date())}
