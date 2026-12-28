@@ -49,3 +49,4 @@ Built with care.
 ## Test notu
 Bu satır chat çok-repo testi için eklendi (23 Aralık).
 Sürüm denemesi notu (28 Aralık).
+Doğrudan push denemesi.
