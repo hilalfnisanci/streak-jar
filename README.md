@@ -50,3 +50,4 @@ Built with care.
 Bu satır chat çok-repo testi için eklendi (23 Aralık).
 Sürüm denemesi notu (28 Aralık).
 Contributions are welcome through pull requests.
+Tip: every button can be reached with the Tab key.
